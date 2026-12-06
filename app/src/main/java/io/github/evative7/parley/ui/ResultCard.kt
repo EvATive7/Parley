@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -95,7 +97,7 @@ fun ResultCard(
         Column(
             Modifier
                 .animateContentSize(motion.defaultSpatialSpec())
-                .padding(16.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             val waitingForSource = card.source.isEmpty() &&
                 (card.stage == CardStage.Listening || card.stage == CardStage.Recognizing)
@@ -177,26 +179,24 @@ fun ResultCell(
         Column(
             Modifier
                 .animateContentSize(motion.defaultSpatialSpec())
-                .padding(20.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             if (waiting) {
                 SkeletonLines(Modifier.fillMaxWidth())
             } else if (text.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.Top) {
-                    StreamingText(
-                        text = text,
-                        style = if (translated) {
-                            MaterialTheme.typography.headlineSmallEmphasized
-                        } else {
-                            MaterialTheme.typography.bodyLarge
-                        },
-                        color = if (translated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (cell is CardCell.Translation && card.stage == CardStage.Done) {
-                        Spacer(Modifier.width(8.dp))
-                        SpeechButton(cell.translation) { onSpeak(cell.translation) }
-                    }
+                StreamingText(
+                    text = text,
+                    style = if (translated) {
+                        MaterialTheme.typography.headlineSmallEmphasized
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
+                    color = if (translated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (cell is CardCell.Translation && card.stage == CardStage.Done) {
+                    Spacer(Modifier.size(2.dp))
+                    SpeechButton(cell.translation) { onSpeak(cell.translation) }
                 }
             }
             if (showError) ErrorRow(card, onRetry, retryEnabled, belowText = text.isNotEmpty() || waiting)
@@ -436,31 +436,29 @@ private fun Translations(
         // Keyed by language: when one translation starts before the other, each keeps its own fade state
         // instead of inheriting the one that was in its position.
         key(t.to) {
-            if (spaced || i > 0) Spacer(Modifier.size(if (named) 12.dp else 8.dp))
+            if (spaced || i > 0) Spacer(Modifier.size(if (named) 8.dp else 4.dp))
             if (named) {
                 Text(t.to.nativeName(), style = MaterialTheme.typography.labelMedium, color = colors.primary)
                 Spacer(Modifier.size(2.dp))
             }
-            Row(verticalAlignment = Alignment.Top) {
-                if (streaming) {
-                    StreamingText(
-                        text = t.text,
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                        color = colors.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Text(
-                        t.text,
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                        color = colors.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (speechEnabled) {
-                    Spacer(Modifier.width(8.dp))
-                    SpeechButton(t) { onSpeak(t) }
-                }
+            if (streaming) {
+                StreamingText(
+                    text = t.text,
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = colors.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Text(
+                    t.text,
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = colors.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (speechEnabled) {
+                Spacer(Modifier.size(2.dp))
+                SpeechButton(t) { onSpeak(t) }
             }
         }
     }
@@ -472,26 +470,36 @@ private fun SpeechButton(translation: CardTranslation, onClick: () -> Unit) {
     val playback = translation.playback
     val playing = playback == PlaybackState.Playing
     val failed = playback is PlaybackState.Failed
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+    val description = stringResource(if (playing) R.string.tts_stop else R.string.tts_play)
+    Row(
+        modifier = Modifier
+            .height(30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
             if (playback == PlaybackState.Preparing) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
                 Icon(
                     painterResource(if (playing) R.drawable.ic_stop else R.drawable.ic_volume_up),
-                    stringResource(if (playing) R.string.tts_stop else R.string.tts_play),
-                    Modifier.size(22.dp),
+                    description,
+                    Modifier.size(20.dp),
                     tint = if (failed) colors.error else colors.primary,
                 )
             }
         }
         // Service errors are in the debug log; only a missing voice needs saying here.
         if (playback is PlaybackState.Failed && playback.noVoice) {
+            Spacer(Modifier.width(6.dp))
             Text(
                 stringResource(R.string.tts_unsupported_language),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.error,
-                maxLines = 2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -716,7 +724,7 @@ private fun CardState.direction(): String {
 private fun ErrorRow(card: CardState, onRetry: () -> Unit, retryEnabled: Boolean, belowText: Boolean) {
     if (card.stage != CardStage.Error) return
     // Alone in the card, it takes the card's own padding.
-    if (belowText) Spacer(Modifier.size(12.dp))
+    if (belowText) Spacer(Modifier.size(8.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             painterResource(R.drawable.ic_error), null,

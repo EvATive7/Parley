@@ -1,0 +1,16 @@
+<!-- Stylus/pen with a handwritten stroke for manual text entry. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M4.5,14.3L5.35,11.47L7.33,13.45ZM6.13,10.69L14.13,2.69C15.53,1.29 17.51,3.27 16.11,4.67L8.11,12.67Z" />
+    <path
+        android:pathData="M3.5,19.2C5.8,16.8 7.8,20.8 10.5,18.4C12.8,16.4 14.8,20.6 17.5,18.4C18.6,17.5 19.6,17.8 20.5,18.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.1" />
+</vector>

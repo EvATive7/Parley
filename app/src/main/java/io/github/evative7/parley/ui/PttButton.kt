@@ -47,14 +47,14 @@ import io.github.evative7.parley.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 
-private val ButtonSize = 96.dp
+private val ButtonSize = 112.dp
 private const val RecordingScale = 1.08f
 // How much louder speech adds on top of [RecordingScale]. Range 0 (no pulse) to ~1; full volume
 // reaches RecordingScale + MaxPulse, plus spring overshoot.
 private const val MaxPulse = 0.5f
 // Only a little room around the button, so the hint sits right above it. The pulse draws past this
 // and under the hint (see HintLine's zIndex) rather than pushing the hint away.
-private val ButtonArea = ButtonSize * 1.25f
+private val ButtonArea = 136.dp
 // Bounce, range (0, 1]: 1 glides with no overshoot, lower overshoots more per syllable
 // (0.5 ≈ 16 %, 0.3 ≈ 37 %, 0.1 ≈ 73 %) and keeps wobbling longer. 0 never settles.
 private const val PulseDamping = 0.1f
@@ -227,12 +227,12 @@ fun PttButton(
                 label = "icon",
             ) { icon ->
                 when (icon) {
-                    ButtonIcon.Loading -> LoadingIndicator(Modifier.size(72.dp), color = content)
+                    ButtonIcon.Loading -> LoadingIndicator(Modifier.size(84.dp), color = content)
                     ButtonIcon.Delete -> Icon(
-                        painterResource(R.drawable.ic_delete), null, Modifier.size(36.dp), tint = content,
+                        painterResource(R.drawable.ic_delete), null, Modifier.size(42.dp), tint = content,
                     )
                     ButtonIcon.Mic -> Icon(
-                        painterResource(R.drawable.ic_mic), null, Modifier.size(36.dp), tint = content,
+                        painterResource(R.drawable.ic_mic), null, Modifier.size(42.dp), tint = content,
                     )
                 }
             }

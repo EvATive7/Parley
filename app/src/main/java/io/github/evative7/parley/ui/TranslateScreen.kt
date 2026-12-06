@@ -508,7 +508,7 @@ private fun BottomPanel(
         if (open) colors.surfaceContainer else colors.surface, motion.defaultEffectsSpec(), label = "panel",
     )
     // Below the button: the usual margin closed; open, the menu takes over the room.
-    val below by animateDpAsState(if (open) 16.dp else 28.dp, motion.defaultSpatialSpec(), label = "below")
+    val below by animateDpAsState(if (open) 14.dp else 24.dp, motion.defaultSpatialSpec(), label = "below")
     Column(
         Modifier
             .fillMaxWidth()
@@ -553,7 +553,7 @@ private fun MenuToggle(open: Boolean, badge: Boolean, enabled: Boolean, onClick:
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
-            .size(56.dp)
+            .size(60.dp)
             .semantics { if (status != null) stateDescription = status },
     ) {
         BadgedBox(badge = { if (badge && !open) Badge() }) {
@@ -583,10 +583,10 @@ private fun MenuGroup(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
         MenuRow(R.drawable.ic_face_to_face, R.string.face_to_face, langs, enabled, RowShapes.first, onClick = onFaceToFace)
-        MenuRow(R.drawable.ic_add, R.string.manual_input, langs, enabled, RowShapes.middle, onClick = onType)
+        MenuRow(R.drawable.ic_handwriting, R.string.manual_input, langs, enabled, RowShapes.middle, onClick = onType)
         MenuRow(
             R.drawable.ic_delete, R.string.clear_conversation, langs, enabled && clearEnabled, RowShapes.middle,
-            onClick = onClear,
+            destructive = true, onClick = onClear,
         )
         MenuRow(
             R.drawable.ic_settings, R.string.settings_title, langs, enabled, RowShapes.last,
@@ -615,9 +615,15 @@ private fun MenuRow(
     enabled: Boolean,
     shape: Shape,
     badge: Boolean = false,
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val container = if (destructive) colors.errorContainer else colors.surfaceContainerHighest
+    val content = if (destructive) colors.onErrorContainer else colors.onSurface
+    val badgeColor = if (destructive) colors.error else colors.secondaryContainer
+    val onBadgeColor = if (destructive) colors.onError else colors.onSecondaryContainer
+    val chevronTint = if (destructive) colors.onErrorContainer else colors.onSurfaceVariant
     // Both languages look the same, as in the hint: neither party is the main one.
     val lines = listOf(rememberLangResources(langs.first), rememberLangResources(langs.second))
         .map { it.getString(label) }
@@ -626,8 +632,8 @@ private fun MenuRow(
         onClick = onClick,
         enabled = enabled,
         shape = shape,
-        color = colors.surfaceContainerHighest,
-        contentColor = colors.onSurface,
+        color = container,
+        contentColor = content,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
@@ -636,10 +642,10 @@ private fun MenuRow(
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             BadgedBox(badge = { if (badge) Badge() }) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer),
+                    Modifier.size(40.dp).clip(CircleShape).background(badgeColor),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(icon), null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
+                    Icon(painterResource(icon), null, Modifier.size(22.dp), tint = onBadgeColor)
                 }
             }
             Spacer(Modifier.width(16.dp))
@@ -648,7 +654,7 @@ private fun MenuRow(
                     Text(line, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Icon(painterResource(R.drawable.ic_chevron_right), null, tint = colors.onSurfaceVariant)
+            Icon(painterResource(R.drawable.ic_chevron_right), null, tint = chevronTint)
         }
     }
 }
@@ -665,7 +671,7 @@ private fun Modifier.foldOnTouch(onTouch: () -> Unit) = pointerInput(Unit) {
 private val CardGap = 6.dp
 
 /** The face-to-face center column: the button with a hint above and below it, each as deep as this. */
-private val FaceRailWidth = 136.dp
+private val FaceRailWidth = 148.dp
 
 /**
  * One person's half of the face-to-face view, laid out from their side before it is turned toward them:
@@ -823,7 +829,7 @@ private fun HintLine(
     val motion = MaterialTheme.motionScheme
     Box(
         // Above the button, whose voice pulse grows into this space.
-        modifier.zIndex(1f).fillMaxWidth().height(40.dp).padding(horizontal = 24.dp),
+        modifier.zIndex(1f).fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
@@ -841,7 +847,7 @@ private fun HintLine(
                 for (line in lines.distinct()) {
                     Text(
                         line,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = color,
                         textAlign = TextAlign.Center,
                         maxLines = maxLines,
