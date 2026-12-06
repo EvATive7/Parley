@@ -116,7 +116,7 @@ Die Schlüssel sind an den verschlüsselten Gerätespeicher gebunden und werden 
 <details>
 <summary><b>Wie kann ich ein Problem untersuchen?</b></summary>
 
-Aktiviere in den Einstellungen den **Debug-Modus**, um ein schwebendes Protokollfenster in der App anzuzeigen. Kopiere das Protokoll und melde das Problem unter [Issues](https://github.com/EvATive7/Parley/issues).
+Öffne in den Einstellungen **Über** und tippe auf **Diagnoseprotokolle**, um aktuelle lokale Protokolle zu exportieren, und hänge sie beim Melden des Problems unter [Issues](https://github.com/EvATive7/Parley/issues) an.
 
 </details>
 

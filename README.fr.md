@@ -116,7 +116,7 @@ Les clés sont liées au stockage chiffré de l’appareil et ne sont pas sauveg
 <details>
 <summary><b>Comment diagnostiquer un problème ?</b></summary>
 
-Activez le **mode débogage** dans les paramètres pour afficher une fenêtre flottante contenant les journaux de l’application. Copiez le journal et signalez le problème dans [Issues](https://github.com/EvATive7/Parley/issues).
+Dans les paramètres, ouvrez **À propos** puis touchez **Journaux de diagnostic** pour exporter les journaux locaux récents, et joignez-les en signalant le problème dans [Issues](https://github.com/EvATive7/Parley/issues).
 
 </details>
 

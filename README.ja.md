@@ -116,7 +116,7 @@
 <details>
 <summary><b>問題を調査するにはどうすればよいですか？</b></summary>
 
-設定で「デバッグモード」を有効にすると、アプリ内にフローティングログウィンドウが表示されます。ログをコピーし、[Issues](https://github.com/EvATive7/Parley/issues) から報告してください。
+設定の「このアプリについて」にある「診断ログ」をタップしてローカルログを書き出し、[Issues](https://github.com/EvATive7/Parley/issues) で問題を報告する際に添付してください。
 
 </details>
 

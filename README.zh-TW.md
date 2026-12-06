@@ -116,7 +116,7 @@
 <details>
 <summary><b>如何排查問題？</b></summary>
 
-在設定中開啟「偵錯模式」，應用程式內會顯示懸浮日誌視窗。複製日誌後，可前往 [Issues](https://github.com/EvATive7/Parley/issues) 回報。
+在設定的「關於」中點選「診斷日誌」，匯出最近的本機日誌並附上檔案前往 [Issues](https://github.com/EvATive7/Parley/issues) 回報。
 
 </details>
 

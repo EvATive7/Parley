@@ -116,7 +116,7 @@
 <details>
 <summary><b>문제를 어떻게 진단할 수 있나요?</b></summary>
 
-설정에서 **디버그 모드**를 켜면 앱 안에 플로팅 로그 창이 표시됩니다. 로그를 복사한 뒤 [Issues](https://github.com/EvATive7/Parley/issues)에 문제를 제보하세요.
+설정의 **정보**에서 **진단 로그**를 눌러 최근 로컬 로그를 내보낸 뒤 [Issues](https://github.com/EvATive7/Parley/issues)에 문제를 제보할 때 첨부하세요.
 
 </details>
 

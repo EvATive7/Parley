@@ -116,7 +116,7 @@ Keys are tied to encrypted storage on the device and are not backed up. You must
 <details>
 <summary><b>How can I troubleshoot a problem?</b></summary>
 
-Enable **Debug mode** in Settings to show a floating in-app log window. Copy the log and report the problem in [Issues](https://github.com/EvATive7/Parley/issues).
+In Settings, open **About** and tap **Diagnostic logs** to export recent local logs, then attach them when reporting the problem in [Issues](https://github.com/EvATive7/Parley/issues).
 
 </details>
 

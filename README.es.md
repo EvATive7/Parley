@@ -116,7 +116,7 @@ Las claves están vinculadas al almacenamiento cifrado del dispositivo y no se i
 <details>
 <summary><b>¿Cómo puedo diagnosticar un problema?</b></summary>
 
-Activa el **modo de depuración** en los ajustes para mostrar una ventana flotante con los registros de la aplicación. Copia el registro e informa del problema en [Issues](https://github.com/EvATive7/Parley/issues).
+En los ajustes, abre **Acerca de** y toca **Registros de diagnóstico** para exportar los registros locales recientes y adjúntalos al informar del problema en [Issues](https://github.com/EvATive7/Parley/issues).
 
 </details>
 

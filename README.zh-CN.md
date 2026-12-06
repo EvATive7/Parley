@@ -116,7 +116,7 @@
 <details>
 <summary><b>如何排查问题？</b></summary>
 
-在设置中开启「调试模式」，应用内会显示悬浮日志窗口。复制日志后可到 [Issues](https://github.com/EvATive7/Parley/issues) 反馈。
+在设置的「关于」中点击「诊断日志」，导出最近的本地日志并附加到 [Issues](https://github.com/EvATive7/Parley/issues) 反馈即可。
 
 </details>
 
