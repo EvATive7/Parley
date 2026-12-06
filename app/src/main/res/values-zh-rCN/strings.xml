@@ -232,4 +232,6 @@
     <string name="settings_tts_price_minimax_hd">中国区每 1 万字符 ¥3.5；国际区每 100 万字符 $100。一个汉字计两个字符。</string>
     <string name="delete_card_title">删除这张卡片？</string>
     <string name="delete_card_body">这张卡片会从本机删除，且无法恢复。</string>
+    <string name="face_speaker_self">自己：</string>
+    <string name="face_speaker_other">对方：</string>
 </resources>

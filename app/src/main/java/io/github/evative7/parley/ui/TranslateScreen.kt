@@ -252,6 +252,7 @@ private fun ConversationScreen(
                         ResultCell(
                             card = card,
                             cell = card.cell(slot),
+                            readerLang = state.langs.first,
                             showError = card.showsError(slot),
                             onCopy = onCopy,
                             onDelete = { vm.delete(card.id) },
@@ -299,6 +300,7 @@ private fun ConversationScreen(
                         ResultCell(
                             card = card,
                             cell = card.cell(slot),
+                            readerLang = state.langs.second,
                             showError = card.showsError(slot),
                             onCopy = onCopy,
                             onDelete = { vm.delete(card.id) },

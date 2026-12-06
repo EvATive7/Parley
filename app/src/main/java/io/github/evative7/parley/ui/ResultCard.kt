@@ -63,14 +63,19 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.evative7.parley.R
 import io.github.evative7.parley.asr.AsrService
+import io.github.evative7.parley.model.Lang
 import io.github.evative7.parley.state.CardCell
 import io.github.evative7.parley.state.CardStage
 import io.github.evative7.parley.state.CardTranslation
@@ -138,6 +143,7 @@ fun ResultCard(
 fun ResultCell(
     card: CardState,
     cell: CardCell,
+    readerLang: Lang,
     showError: Boolean,
     onCopy: (String) -> Unit,
     onDelete: () -> Unit,
@@ -174,6 +180,7 @@ fun ResultCell(
     // An error before anything was heard leaves this side blank; the other side carries the message.
     if (text.isEmpty() && !waiting && !showError) return
 
+    val readerRes = rememberLangResources(readerLang)
     TappableCard(
         card,
         source = card.source,
@@ -189,15 +196,30 @@ fun ResultCell(
             if (waiting) {
                 SkeletonLines(Modifier.fillMaxWidth())
             } else if (text.isNotEmpty()) {
-                if (cell is CardCell.Translation) {
-                    TranslationBlock(
+                when (cell) {
+                    is CardCell.Translation -> TranslationBlock(
                         translation = cell.translation,
                         streaming = true,
                         speechEnabled = card.stage == CardStage.Done,
                         onSpeak = { onSpeak(cell.translation) },
+                        prefix = readerRes.getString(R.string.face_speaker_other),
                     )
-                } else {
-                    StreamingText(
+                    is CardCell.Source -> {
+                        val colors = MaterialTheme.colorScheme
+                        val body = rememberStreamingAnnotatedString(text, colors.onSurfaceVariant)
+                        val annotated = prefixedText(
+                            prefix = readerRes.getString(R.string.face_speaker_self),
+                            body = body,
+                            prefixStyle = SpanStyle(color = colors.primary, fontWeight = FontWeight.Medium),
+                        )
+                        Text(
+                            text = annotated,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    else -> StreamingText(
                         text = text,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -555,13 +577,23 @@ private fun TranslationBlock(
     streaming: Boolean,
     speechEnabled: Boolean,
     onSpeak: () -> Unit,
+    prefix: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.headlineSmallEmphasized
-    val annotated = if (streaming) {
+    val prefixStyle = SpanStyle(
+        color = colors.primary,
+        fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+        fontWeight = FontWeight.Medium,
+    )
+    val bodyAnnotated = if (streaming) {
         rememberStreamingAnnotatedString(translation.text, colors.onSurface)
     } else {
         AnnotatedString(translation.text)
+    }
+    val annotated = prefixedText(prefix, bodyAnnotated, prefixStyle)
+    val measureText = remember(translation.text, prefix, prefixStyle) {
+        prefixedText(prefix, AnnotatedString(translation.text), prefixStyle)
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -573,9 +605,9 @@ private fun TranslationBlock(
                 val density = LocalDensity.current
                 val reservePx = with(density) { SpeechReserve.roundToPx() }
                 val line1WidthPx = (constraints.maxWidth - reservePx).coerceAtLeast(1)
-                val layout = remember(translation.text, style, line1WidthPx) {
+                val layout = remember(measureText, style, line1WidthPx) {
                     textMeasurer.measure(
-                        text = AnnotatedString(translation.text),
+                        text = measureText,
                         style = style,
                         constraints = Constraints(maxWidth = (line1WidthPx - 1).coerceAtLeast(1)),
                     )
@@ -655,6 +687,19 @@ private fun SpeechButton(
                 tint = if (failed) colors.error else colors.primary,
             )
         }
+    }
+}
+
+private fun prefixedText(
+    prefix: String?,
+    body: AnnotatedString,
+    prefixStyle: SpanStyle,
+): AnnotatedString = if (prefix.isNullOrEmpty()) {
+    body
+} else {
+    buildAnnotatedString {
+        withStyle(prefixStyle) { append(prefix) }
+        append(body)
     }
 }
 

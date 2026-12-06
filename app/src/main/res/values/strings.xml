@@ -237,4 +237,6 @@
     <string name="action_clear">Clear</string>
     <string name="delete_card_title">Delete this card?</string>
     <string name="delete_card_body">This card will be removed from this device. This can\'t be undone.</string>
+    <string name="face_speaker_self">"Me: "</string>
+    <string name="face_speaker_other">"Them: "</string>
 </resources>

@@ -232,4 +232,6 @@
     <string name="settings_tts_price_minimax_hd">Chine : 3,5 ¥ pour 10 000 caractères. International : 100 $ par million. Un caractère chinois compte double.</string>
     <string name="delete_card_title">Supprimer cette carte ?</string>
     <string name="delete_card_body">Cette carte sera supprimée de cet appareil. Cette action est irréversible.</string>
+    <string name="face_speaker_self">"Moi : "</string>
+    <string name="face_speaker_other">"Autre : "</string>
 </resources>

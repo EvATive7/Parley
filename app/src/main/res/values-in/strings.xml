@@ -228,4 +228,6 @@
     <string name="settings_tts_price_minimax_hd">China: ¥3.5 per 10,000 characters. International: $100 per million characters. One Chinese character counts as two.</string>
     <string name="delete_card_title">Hapus kartu ini?</string>
     <string name="delete_card_body">Kartu ini akan dihapus dari perangkat ini. Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="face_speaker_self">"Saya: "</string>
+    <string name="face_speaker_other">"Lawan bicara: "</string>
 </resources>

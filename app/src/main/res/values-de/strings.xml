@@ -231,4 +231,6 @@
     <string name="settings_tts_price_minimax_hd">China: 3,5 ¥ pro 10.000 Zeichen. International: 100 $ pro Million. Ein chinesisches Schriftzeichen zählt doppelt.</string>
     <string name="delete_card_title">Diese Karte löschen?</string>
     <string name="delete_card_body">Diese Karte wird von diesem Gerät entfernt. Das kann nicht rückgängig gemacht werden.</string>
+    <string name="face_speaker_self">"Ich: "</string>
+    <string name="face_speaker_other">"Partner: "</string>
 </resources>

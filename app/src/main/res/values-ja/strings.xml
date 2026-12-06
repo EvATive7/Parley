@@ -230,4 +230,6 @@
     <string name="settings_tts_price_minimax_hd">中国：1 万文字あたり ¥3.5。国際：100 万文字あたり $100。中国語の漢字 1 字は 2 文字として数えます。</string>
     <string name="delete_card_title">このカードを削除しますか？</string>
     <string name="delete_card_body">このカードはこの端末から削除されます。元に戻すことはできません。</string>
+    <string name="face_speaker_self">自分：</string>
+    <string name="face_speaker_other">相手：</string>
 </resources>
