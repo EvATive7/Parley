@@ -6,10 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * In-memory event log shown by the debug overlay. Nothing reaches disk or logcat.
- * Callers log events, sizes and timings only: never keys, audio, or request/response bodies.
- */
+/** In-memory event log shown by the debug overlay. */
 object DebugLog {
     data class Entry(val id: Long, val wallMs: Long, val tag: String, val message: String)
 

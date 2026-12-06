@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import javax.inject.Inject
 
-/** Captures 16 kHz mono PCM from the microphone in 20 ms frames. Audio never touches disk. */
+/** Captures 16 kHz mono PCM from the microphone in 20 ms frames. */
 class AudioRecorder @Inject constructor() : AudioSource {
 
     /**

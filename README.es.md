@@ -76,7 +76,7 @@ Los servicios en streaming devuelven resultados mientras hablas. Los servicios s
 | Volcengine | Doubao Seed TTS 2.0 | AppID y Access Token compartidos; activar Speech Synthesis 2.0 | 3 ¥/10.000 caracteres; un carácter chino cuenta como uno |
 | MiniMax | Speech 2.8 Turbo / HD | API Key y región China o Internacional | Turbo: 2 ¥/10.000 (China) o 60 $/millón; HD: 3,5 ¥/10.000 o 100 $/millón; un carácter chino cuenta como dos |
 
-Las tarjetas se leen con un toque. Con **Generar automáticamente la lectura de traducciones**, el audio de cada traducción terminada se prepara al momento y suena al tocar sin esperar; la lectura automática se activa por separado en modo vertical y en modo cara a cara. El audio en la nube se transmite como PCM a 24 kHz, se almacena solo en memoria hasta 20 resultados y se interrumpe al empezar a grabar. Cada idioma usa la voz integrada del servicio; en **ID de voz por idioma** puedes elegir una voz propia para cualquier idioma, lo que también permite leer los idiomas sin voz integrada.
+Las tarjetas se leen con un toque. Con **Generar automáticamente la lectura de traducciones**, el audio de cada traducción terminada se prepara al momento y suena al tocar sin esperar; la lectura automática se activa por separado en modo vertical y en modo cara a cara. El audio en la nube se transmite como PCM a 24 kHz, se almacena en caché hasta 20 resultados y se interrumpe al empezar a grabar. Cada idioma usa la voz integrada del servicio; en **ID de voz por idioma** puedes elegir una voz propia para cualquier idioma, lo que también permite leer los idiomas sin voz integrada.
 
 ## 🌏 Idiomas compatibles
 
@@ -86,8 +86,8 @@ Los idiomas que se pueden reconocer realmente dependen del servicio de reconocim
 
 ## 🔒 Privacidad
 
-- El audio y el texto solo se envían a los proveedores configurados y nunca pasan por un servidor intermediario.
-- Las grabaciones solo se procesan en memoria y nunca se guardan. El original y la traducción de las tarjetas terminadas se cifran con Android Keystore en este dispositivo y se conservan hasta que elimines la tarjeta o elijas **Borrar conversación**.
+- El audio y el texto solo se envían a los proveedores configurados, nunca pasan por un servidor intermediario y no se comparten con terceros.
+- El original y la traducción de las tarjetas terminadas se cifran con Android Keystore en este dispositivo y se conservan hasta que elimines la tarjeta o elijas **Borrar conversación**.
 - Las API Key se cifran con Android Keystore, no se escriben en los registros y no se incluyen en las copias de seguridad.
 
 ## ❓ Preguntas frecuentes
@@ -164,7 +164,7 @@ app/src/main/java/io/github/evative7/parley/
 ├─ model/     Idiomas e identificación local del idioma
 ├─ data/      Ajustes, servicios de traducción, almacenamiento de claves con Keystore
 ├─ debug/     Registro de depuración integrado
-├─ tts/       Síntesis de voz en la nube, reproducción PCM, enrutamiento y caché en memoria
+├─ tts/       Síntesis de voz en la nube, reproducción PCM, enrutamiento y caché
 └─ di/        Enlaces de Hilt y configuración de red
 ```
 

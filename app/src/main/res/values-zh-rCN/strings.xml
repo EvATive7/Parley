@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley 需要使用麦克风</string>
-    <string name="onboarding_body">按住按钮说话即可翻译。语音会发送给你选择的识别服务，本机只保存文字。</string>
+    <string name="onboarding_body">按住按钮说话即可翻译。语音会发送给你选择的识别服务，不会分享给第三方。</string>
     <string name="onboarding_grant">授予麦克风权限</string>
     <string name="onboarding_open_settings">前往系统设置</string>
     <string name="onboarding_denied_hint">麦克风权限已被关闭，请在系统设置中开启后返回。</string>
@@ -37,7 +37,7 @@
     <string name="error_timeout">服务响应超时</string>
 
     <string name="settings_title">服务设置</string>
-    <string name="settings_privacy">语音和文字仅发送给所选服务，密钥在本机通过 Android Keystore 加密保存。</string>
+    <string name="settings_privacy">语音和文字不会分享给第三方，密钥在本机通过 Android Keystore 加密保存。</string>
     <string name="settings_asr">语音识别</string>
     <string name="settings_supports">支持%1$s。</string>
     <string name="settings_does_not_support">不支持%1$s。</string>

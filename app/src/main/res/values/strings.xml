@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley needs your microphone</string>
-    <string name="onboarding_body">Hold the button and speak. Your voice is sent to the speech service you choose, and only the text is kept on this device.</string>
+    <string name="onboarding_body">Hold the button and speak. Your voice is sent to the speech service you choose and is never shared with third parties.</string>
     <string name="onboarding_grant">Grant microphone access</string>
     <string name="onboarding_open_settings">Open system settings</string>
     <string name="onboarding_denied_hint">Microphone access was turned off. Enable it in system settings, then come back.</string>
@@ -39,7 +39,7 @@
 
     <!-- M2 service configuration -->
     <string name="settings_title">Services</string>
-    <string name="settings_privacy">Audio and text are sent only to the services you choose. Keys are encrypted on this device with Android Keystore.</string>
+    <string name="settings_privacy">Audio and text are never shared with third parties. Keys are encrypted on this device with Android Keystore.</string>
     <string name="settings_asr">Speech recognition</string>
     <string name="settings_supports">Supports %1$s.</string>
     <string name="settings_does_not_support">Doesn\'t support %1$s.</string>

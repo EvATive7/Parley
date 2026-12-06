@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley memerlukan mikrofon</string>
-    <string name="onboarding_body">Tahan tombol lalu bicara. Suara Anda dikirim ke layanan pengenalan ucapan yang dipilih, dan hanya teks yang disimpan di perangkat ini.</string>
+    <string name="onboarding_body">Tahan tombol lalu bicara. Suara Anda dikirim ke layanan pengenalan ucapan yang dipilih dan tidak dibagikan kepada pihak ketiga.</string>
     <string name="onboarding_grant">Izinkan akses mikrofon</string>
     <string name="onboarding_open_settings">Buka setelan sistem</string>
     <string name="onboarding_denied_hint">Akses mikrofon dinonaktifkan. Aktifkan di setelan sistem, lalu kembali.</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">Layanan terlalu lama merespons</string>
 
     <string name="settings_title">Layanan</string>
-    <string name="settings_privacy">Audio dan teks hanya dikirim ke layanan yang Anda pilih. Kunci dienkripsi di perangkat ini dengan Android Keystore.</string>
+    <string name="settings_privacy">Audio dan teks tidak dibagikan kepada pihak ketiga. Kunci dienkripsi di perangkat ini dengan Android Keystore.</string>
     <string name="settings_asr">Pengenalan ucapan</string>
     <string name="settings_supports">Supports %1$s.</string>
     <string name="settings_does_not_support">Doesn\'t support %1$s.</string>

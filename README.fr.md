@@ -76,7 +76,7 @@ Les services en streaming renvoient les résultats pendant que vous parlez. Les 
 | Volcengine | Doubao Seed TTS 2.0 | AppID et Access Token partagés ; activer Speech Synthesis 2.0 | 3 ¥/10 000 caractères ; un caractère chinois compte pour un |
 | MiniMax | Speech 2.8 Turbo / HD | Clé API et région Chine ou internationale | Turbo : 2 ¥/10 000 (Chine) ou 60 $/million ; HD : 3,5 ¥/10 000 ou 100 $/million ; un caractère chinois compte double |
 
-Les cartes se lisent d’un toucher. Avec **Générer automatiquement la lecture des traductions**, l’audio de chaque traduction terminée est préparé aussitôt et se lance sans attendre ; la lecture automatique se règle séparément en mode portrait et en mode face à face. L’audio cloud est diffusé en PCM 24 kHz, avec un cache uniquement en mémoire de 20 résultats maximum, et s’interrompt au début d’un enregistrement. Chaque langue utilise la voix intégrée du service ; **ID de voix par langue** permet de choisir sa propre voix pour n’importe quelle langue, ce qui rend aussi lisibles les langues sans voix intégrée.
+Les cartes se lisent d’un toucher. Avec **Générer automatiquement la lecture des traductions**, l’audio de chaque traduction terminée est préparé aussitôt et se lance sans attendre ; la lecture automatique se règle séparément en mode portrait et en mode face à face. L’audio cloud est diffusé en PCM 24 kHz, avec un cache de 20 résultats maximum, et s’interrompt au début d’un enregistrement. Chaque langue utilise la voix intégrée du service ; **ID de voix par langue** permet de choisir sa propre voix pour n’importe quelle langue, ce qui rend aussi lisibles les langues sans voix intégrée.
 
 ## 🌏 Langues prises en charge
 
@@ -86,8 +86,8 @@ Les langues réellement reconnues dépendent du service de reconnaissance vocale
 
 ## 🔒 Confidentialité
 
-- L’audio et le texte sont envoyés uniquement aux fournisseurs configurés et ne passent par aucun serveur intermédiaire.
-- Les enregistrements sont traités uniquement en mémoire et ne sont jamais sauvegardés. L’original et la traduction des cartes terminées sont chiffrés avec Android Keystore sur cet appareil et conservés jusqu’à la suppression de la carte ou l’utilisation de **Effacer la conversation**.
+- L’audio et le texte sont envoyés uniquement aux fournisseurs configurés, ne passent par aucun serveur intermédiaire et ne sont pas partagés avec des tiers.
+- L’original et la traduction des cartes terminées sont chiffrés avec Android Keystore sur cet appareil et conservés jusqu’à la suppression de la carte ou l’utilisation de **Effacer la conversation**.
 - Les clés API sont chiffrées avec Android Keystore, ne sont pas écrites dans les journaux et ne sont pas incluses dans les sauvegardes.
 
 ## ❓ Questions fréquentes
@@ -164,7 +164,7 @@ app/src/main/java/io/github/evative7/parley/
 ├─ model/     Langues et identification locale de la langue
 ├─ data/      Paramètres, services de traduction, stockage des clés avec Keystore
 ├─ debug/     Journal de débogage intégré
-├─ tts/       Synthèse cloud, lecture PCM, routage et cache mémoire
+├─ tts/       Synthèse cloud, lecture PCM, routage et cache
 └─ di/        Liaisons Hilt et configuration réseau
 ```
 

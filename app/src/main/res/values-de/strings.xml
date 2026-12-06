@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley benötigt Zugriff auf dein Mikrofon</string>
-    <string name="onboarding_body">Halte die Taste gedrückt und sprich. Deine Stimme wird an den ausgewählten Spracherkennungsdienst gesendet. Auf diesem Gerät wird nur der Text gespeichert.</string>
+    <string name="onboarding_body">Halte die Taste gedrückt und sprich. Deine Stimme wird an den ausgewählten Spracherkennungsdienst gesendet und nicht an Dritte weitergegeben.</string>
     <string name="onboarding_grant">Mikrofonzugriff erlauben</string>
     <string name="onboarding_open_settings">Systemeinstellungen öffnen</string>
     <string name="onboarding_denied_hint">Der Mikrofonzugriff ist deaktiviert. Aktiviere ihn in den Systemeinstellungen und kehre dann zurück.</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">Der Dienst hat zu lange für die Antwort gebraucht</string>
 
     <string name="settings_title">Dienste</string>
-    <string name="settings_privacy">Audio und Text werden nur an die von dir ausgewählten Dienste gesendet. Schlüssel werden auf diesem Gerät mit Android Keystore verschlüsselt.</string>
+    <string name="settings_privacy">Audio und Text werden nicht an Dritte weitergegeben. Schlüssel werden auf diesem Gerät mit Android Keystore verschlüsselt.</string>
     <string name="settings_asr">Spracherkennung</string>
     <string name="settings_supports">Unterstützt %1$s.</string>
     <string name="settings_does_not_support">Unterstützt %1$s nicht.</string>

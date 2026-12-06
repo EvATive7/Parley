@@ -76,7 +76,7 @@ Streaming services return results while you speak. Non-streaming services return
 | Volcengine | Doubao Seed TTS 2.0 | Shared AppID and Access Token; enable Speech Synthesis 2.0 | ¥3/10k characters; one Chinese character counts as one |
 | MiniMax | Speech 2.8 Turbo / HD | API key and China or International region | Turbo: ¥2/10k (China) or $60/M (international); HD: ¥3.5/10k or $100/M; one Chinese character counts as two |
 
-Cards can be read with a tap. With **Automatically generate translation speech** on, each finished translation’s speech is prepared right away so a tap plays it at once; it can also be read automatically, switched separately for portrait and face-to-face mode. Audio is streamed as 24 kHz PCM, cached only in memory (up to 20 results), and interrupted when recording starts. Each language uses the service's built-in voice; under **Voice ID per language** you can set your own voice for any language, which also makes languages without a built-in voice readable.
+Cards can be read with a tap. With **Automatically generate translation speech** on, each finished translation’s speech is prepared right away so a tap plays it at once; it can also be read automatically, switched separately for portrait and face-to-face mode. Audio is streamed as 24 kHz PCM, cached for up to 20 results, and interrupted when recording starts. Each language uses the service's built-in voice; under **Voice ID per language** you can set your own voice for any language, which also makes languages without a built-in voice readable.
 
 ## 🌏 Supported languages
 
@@ -86,8 +86,8 @@ The languages that can actually be recognized depend on the selected speech reco
 
 ## 🔒 Privacy
 
-- Audio and text are sent only to the providers you configure and never pass through an intermediary server.
-- Recordings are processed only in memory and are never saved. The original and translated text in settled cards is encrypted on this device and kept between launches until you delete a card or choose **Clear conversation**.
+- Audio and text are sent only to the providers you configure, never pass through an intermediary server, and are never shared with third parties.
+- The original and translated text in settled cards is encrypted on this device and kept between launches until you delete a card or choose **Clear conversation**.
 - API keys are encrypted with Android Keystore, excluded from logs, and not included in backups.
 
 ## ❓ FAQ
@@ -164,7 +164,7 @@ app/src/main/java/io/github/evative7/parley/
 ├─ model/     Languages and on-device language identification
 ├─ data/      Settings, translation services, Keystore-backed secret storage
 ├─ debug/     In-app debug log
-├─ tts/       Cloud speech synthesis, PCM playback, routing, and memory cache
+├─ tts/       Cloud speech synthesis, PCM playback, routing, and cache
 └─ di/        Hilt bindings and network configuration
 ```
 

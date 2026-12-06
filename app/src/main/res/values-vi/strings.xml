@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley cần quyền dùng micrô</string>
-    <string name="onboarding_body">Nhấn giữ nút và nói. Giọng nói của bạn được gửi đến dịch vụ nhận dạng đã chọn và thiết bị này chỉ lưu lại văn bản.</string>
+    <string name="onboarding_body">Nhấn giữ nút và nói. Giọng nói của bạn được gửi đến dịch vụ nhận dạng đã chọn và không được chia sẻ cho bên thứ ba.</string>
     <string name="onboarding_grant">Cho phép dùng micrô</string>
     <string name="onboarding_open_settings">Mở cài đặt hệ thống</string>
     <string name="onboarding_denied_hint">Quyền dùng micrô đã bị tắt. Hãy bật quyền này trong cài đặt hệ thống rồi quay lại.</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">Dịch vụ phản hồi quá chậm</string>
 
     <string name="settings_title">Dịch vụ</string>
-    <string name="settings_privacy">Âm thanh và văn bản chỉ được gửi đến các dịch vụ bạn chọn. Khóa được mã hóa trên thiết bị này bằng Android Keystore.</string>
+    <string name="settings_privacy">Âm thanh và văn bản không được chia sẻ cho bên thứ ba. Khóa được mã hóa trên thiết bị này bằng Android Keystore.</string>
     <string name="settings_asr">Nhận dạng giọng nói</string>
     <string name="settings_supports">Supports %1$s.</string>
     <string name="settings_does_not_support">Doesn\'t support %1$s.</string>

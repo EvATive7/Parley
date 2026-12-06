@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley がマイクへのアクセスを必要としています</string>
-    <string name="onboarding_body">ボタンを押したまま話してください。音声は選択した音声認識サービスに送信され、この端末にはテキストのみが保存されます。</string>
+    <string name="onboarding_body">ボタンを押したまま話してください。音声は選択した音声認識サービスに送信され、第三者に共有されることはありません。</string>
     <string name="onboarding_grant">マイクへのアクセスを許可</string>
     <string name="onboarding_open_settings">システム設定を開く</string>
     <string name="onboarding_denied_hint">マイクへのアクセスが無効になっています。システム設定で有効にしてから戻ってください。</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">サービスからの応答に時間がかかりすぎています</string>
 
     <string name="settings_title">サービス</string>
-    <string name="settings_privacy">音声とテキストは、選択したサービスにのみ送信されます。キーは Android Keystore を使用してこの端末上で暗号化されます。</string>
+    <string name="settings_privacy">音声とテキストは第三者に共有されません。キーは Android Keystore を使用してこの端末上で暗号化されます。</string>
     <string name="settings_asr">音声認識</string>
     <string name="settings_supports">%1$sに対応します。</string>
     <string name="settings_does_not_support">%1$sには対応しません。</string>

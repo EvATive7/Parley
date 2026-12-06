@@ -76,7 +76,7 @@ Streaming-Dienste liefern Ergebnisse bereits während des Sprechens. Nicht-Strea
 | Volcengine | Doubao Seed TTS 2.0 | Gemeinsame AppID und Access Token; Speech Synthesis 2.0 aktivieren | 3 ¥/10.000 Zeichen; ein chinesisches Schriftzeichen zählt als eins |
 | MiniMax | Speech 2.8 Turbo / HD | API Key und Region China oder International | Turbo: 2 ¥/10.000 (China) oder 60 $/Mio.; HD: 3,5 ¥/10.000 oder 100 $/Mio.; ein chinesisches Schriftzeichen zählt doppelt |
 
-Karten werden per Tippen vorgelesen. Mit **Sprachausgabe für Übersetzungen automatisch erzeugen** wird das Audio jeder fertigen Übersetzung sofort vorbereitet und startet beim Tippen ohne Wartezeit; automatisches Vorlesen lässt sich für Hochformat und Gegenüber-Modus getrennt einschalten. Cloud-Audio wird als 24-kHz-PCM gestreamt, nur im Arbeitsspeicher für bis zu 20 Ergebnisse zwischengespeichert und beim Aufnahmestart unterbrochen. Jede Sprache nutzt die integrierte Stimme des Dienstes; unter **Stimmen-ID je Sprache** lässt sich für jede Sprache eine eigene Stimme festlegen, womit auch Sprachen ohne integrierte Stimme vorgelesen werden können.
+Karten werden per Tippen vorgelesen. Mit **Sprachausgabe für Übersetzungen automatisch erzeugen** wird das Audio jeder fertigen Übersetzung sofort vorbereitet und startet beim Tippen ohne Wartezeit; automatisches Vorlesen lässt sich für Hochformat und Gegenüber-Modus getrennt einschalten. Cloud-Audio wird als 24-kHz-PCM gestreamt, für bis zu 20 Ergebnisse zwischengespeichert und beim Aufnahmestart unterbrochen. Jede Sprache nutzt die integrierte Stimme des Dienstes; unter **Stimmen-ID je Sprache** lässt sich für jede Sprache eine eigene Stimme festlegen, womit auch Sprachen ohne integrierte Stimme vorgelesen werden können.
 
 ## 🌏 Unterstützte Sprachen
 
@@ -86,8 +86,8 @@ Welche Sprachen tatsächlich erkannt werden, hängt vom gewählten Spracherkennu
 
 ## 🔒 Datenschutz
 
-- Audio und Text werden nur an die von dir konfigurierten Anbieter gesendet und durchlaufen keinen Zwischenserver.
-- Aufnahmen werden ausschließlich im Arbeitsspeicher verarbeitet und nie gespeichert. Original und Übersetzung abgeschlossener Karten werden mit Android Keystore verschlüsselt auf diesem Gerät gespeichert, bis du die Karte löschst oder **Gespräch leeren** auswählst.
+- Audio und Text werden nur an die von dir konfigurierten Anbieter gesendet, durchlaufen keinen Zwischenserver und werden nicht an Dritte weitergegeben.
+- Original und Übersetzung abgeschlossener Karten werden mit Android Keystore verschlüsselt auf diesem Gerät gespeichert, bis du die Karte löschst oder **Gespräch leeren** auswählst.
 - API Keys werden mit Android Keystore verschlüsselt, nicht in Protokolle geschrieben und nicht in Sicherungen aufgenommen.
 
 ## ❓ Häufig gestellte Fragen
@@ -164,7 +164,7 @@ app/src/main/java/io/github/evative7/parley/
 ├─ model/     Sprachen und lokale Spracherkennung
 ├─ data/      Einstellungen, Übersetzungsdienste, Schlüsselablage mit Keystore
 ├─ debug/     App-internes Debug-Protokoll
-├─ tts/       Cloud-Sprachsynthese, PCM-Wiedergabe, Routing und Speichercache
+├─ tts/       Cloud-Sprachsynthese, PCM-Wiedergabe, Routing und Cache
 └─ di/        Hilt-Bindings und Netzwerkkonfiguration
 ```
 

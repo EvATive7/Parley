@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley deve accedere al microfono</string>
-    <string name="onboarding_body">Tieni premuto il pulsante e parla. La tua voce viene inviata al servizio di riconoscimento vocale scelto e su questo dispositivo viene conservato solo il testo.</string>
+    <string name="onboarding_body">Tieni premuto il pulsante e parla. La tua voce viene inviata al servizio di riconoscimento vocale scelto e non viene condivisa con terze parti.</string>
     <string name="onboarding_grant">Consenti l\'accesso al microfono</string>
     <string name="onboarding_open_settings">Apri le impostazioni di sistema</string>
     <string name="onboarding_denied_hint">L\'accesso al microfono è stato disattivato. Abilitalo nelle impostazioni di sistema, quindi torna qui.</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">Il servizio ha impiegato troppo tempo a rispondere</string>
 
     <string name="settings_title">Servizi</string>
-    <string name="settings_privacy">Audio e testo vengono inviati solo ai servizi scelti. Le chiavi sono crittografate su questo dispositivo con Android Keystore.</string>
+    <string name="settings_privacy">Audio e testo non vengono condivisi con terze parti. Le chiavi sono crittografate su questo dispositivo con Android Keystore.</string>
     <string name="settings_asr">Riconoscimento vocale</string>
     <string name="settings_supports">Supports %1$s.</string>
     <string name="settings_does_not_support">Doesn\'t support %1$s.</string>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley ต้องใช้ไมโครโฟน</string>
-    <string name="onboarding_body">กดปุ่มค้างไว้แล้วพูด เสียงของคุณจะถูกส่งไปยังบริการรู้จำเสียงที่เลือก และอุปกรณ์นี้จะเก็บไว้เฉพาะข้อความเท่านั้น</string>
+    <string name="onboarding_body">กดปุ่มค้างไว้แล้วพูด เสียงของคุณจะถูกส่งไปยังบริการรู้จำเสียงที่เลือก และจะไม่ถูกแชร์ให้บุคคลที่สาม</string>
     <string name="onboarding_grant">อนุญาตให้ใช้ไมโครโฟน</string>
     <string name="onboarding_open_settings">เปิดการตั้งค่าระบบ</string>
     <string name="onboarding_denied_hint">ปิดการเข้าถึงไมโครโฟนอยู่ โปรดเปิดในการตั้งค่าระบบแล้วกลับมา</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">บริการใช้เวลาตอบกลับนานเกินไป</string>
 
     <string name="settings_title">บริการ</string>
-    <string name="settings_privacy">เสียงและข้อความจะถูกส่งไปยังบริการที่คุณเลือกเท่านั้น คีย์จะถูกเข้ารหัสบนอุปกรณ์นี้ด้วย Android Keystore</string>
+    <string name="settings_privacy">เสียงและข้อความจะไม่ถูกแชร์ให้บุคคลที่สาม คีย์จะถูกเข้ารหัสบนอุปกรณ์นี้ด้วย Android Keystore</string>
     <string name="settings_asr">การรู้จำเสียงพูด</string>
     <string name="settings_supports">Supports %1$s.</string>
     <string name="settings_does_not_support">Doesn\'t support %1$s.</string>

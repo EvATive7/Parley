@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley 需要使用麥克風</string>
-    <string name="onboarding_body">按住按鈕說話即可翻譯。語音會傳送給你選擇的辨識服務，本機只保留文字。</string>
+    <string name="onboarding_body">按住按鈕說話即可翻譯。語音會傳送給你選擇的辨識服務，不會分享給第三方。</string>
     <string name="onboarding_grant">允許使用麥克風</string>
     <string name="onboarding_open_settings">開啟系統設定</string>
     <string name="onboarding_denied_hint">麥克風權限已關閉。請在系統設定中開啟後返回。</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">服務回應時間過長</string>
 
     <string name="settings_title">服務設定</string>
-    <string name="settings_privacy">語音和文字僅傳送給所選服務，金鑰在本機透過 Android Keystore 加密儲存。</string>
+    <string name="settings_privacy">語音和文字不會分享給第三方，金鑰在本機透過 Android Keystore 加密儲存。</string>
     <string name="settings_asr">語音辨識</string>
     <string name="settings_supports">支援%1$s。</string>
     <string name="settings_does_not_support">不支援%1$s。</string>

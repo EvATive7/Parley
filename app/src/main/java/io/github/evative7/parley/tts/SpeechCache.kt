@@ -3,7 +3,7 @@ package io.github.evative7.parley.tts
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Memory-only PCM cache. Access order keeps the most recently replayed clips. */
+/** PCM replay cache. Access order keeps the most recently replayed clips. */
 @Singleton
 class SpeechCache internal constructor(private val capacity: Int) {
     @Inject constructor() : this(DEFAULT_CAPACITY)

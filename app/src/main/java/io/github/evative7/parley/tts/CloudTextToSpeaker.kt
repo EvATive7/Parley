@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import java.io.ByteArrayOutputStream
 
-/** Connects a streaming network synthesizer to playback and the memory-only replay cache. */
+/** Connects a streaming network synthesizer to playback and the replay cache. */
 class CloudTextToSpeaker(
     private val synthesizer: SpeechSynthesizer,
     private val player: PcmPlayer,

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">Parley требуется доступ к микрофону</string>
-    <string name="onboarding_body">Удерживайте кнопку и говорите. Голос отправляется выбранному сервису распознавания речи, а на устройстве сохраняется только текст.</string>
+    <string name="onboarding_body">Удерживайте кнопку и говорите. Голос отправляется выбранному сервису распознавания речи и не передаётся третьим лицам.</string>
     <string name="onboarding_grant">Разрешить доступ к микрофону</string>
     <string name="onboarding_open_settings">Открыть системные настройки</string>
     <string name="onboarding_denied_hint">Доступ к микрофону отключён. Включите его в системных настройках и вернитесь.</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">Сервис слишком долго не отвечал</string>
 
     <string name="settings_title">Сервисы</string>
-    <string name="settings_privacy">Аудио и текст отправляются только выбранным сервисам. Ключи зашифрованы на этом устройстве с помощью Android Keystore.</string>
+    <string name="settings_privacy">Аудио и текст не передаются третьим лицам. Ключи зашифрованы на этом устройстве с помощью Android Keystore.</string>
     <string name="settings_asr">Распознавание речи</string>
     <string name="settings_supports">Supports %1$s.</string>
     <string name="settings_does_not_support">Doesn\'t support %1$s.</string>

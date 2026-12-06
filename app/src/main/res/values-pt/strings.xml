@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_title">O Parley precisa de acesso ao microfone</string>
-    <string name="onboarding_body">Mantenha o botão pressionado e fale. Sua voz será enviada ao serviço de reconhecimento escolhido, e apenas o texto será mantido neste dispositivo.</string>
+    <string name="onboarding_body">Mantenha o botão pressionado e fale. Sua voz será enviada ao serviço de reconhecimento escolhido e não será compartilhada com terceiros.</string>
     <string name="onboarding_grant">Permitir acesso ao microfone</string>
     <string name="onboarding_open_settings">Abrir configurações do sistema</string>
     <string name="onboarding_denied_hint">O acesso ao microfone foi desativado. Ative-o nas configurações do sistema e volte.</string>
@@ -36,7 +36,7 @@
     <string name="error_timeout">O serviço demorou muito para responder</string>
 
     <string name="settings_title">Serviços</string>
-    <string name="settings_privacy">Áudio e texto são enviados apenas aos serviços escolhidos. As chaves são criptografadas neste dispositivo com o Android Keystore.</string>
+    <string name="settings_privacy">Áudio e texto não são compartilhados com terceiros. As chaves são criptografadas neste dispositivo com o Android Keystore.</string>
     <string name="settings_asr">Reconhecimento de fala</string>
     <string name="settings_supports">Supports %1$s.</string>
     <string name="settings_does_not_support">Doesn\'t support %1$s.</string>

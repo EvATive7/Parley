@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Streams 24 kHz mono PCM through AudioTrack without writing it to disk. */
+/** Streams 24 kHz mono PCM through AudioTrack. */
 @Singleton
 class PcmPlayer @Inject constructor(@ApplicationContext context: Context) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
