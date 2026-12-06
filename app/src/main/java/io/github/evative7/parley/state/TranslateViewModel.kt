@@ -565,7 +565,13 @@ class TranslateViewModel @Inject constructor(
             "#$id translation done in ${clock.nowMs() - start} ms ($chars chars, $chunks chunks); " +
                 "release → done ${sinceRelease()} ms"
         }
-        updateCard(id) { copy(stage = CardStage.Done, canRetry = false) }
+        updateCard(id) {
+            copy(
+                translations = translations.map { it.copy(text = it.text.trim()) },
+                stage = CardStage.Done,
+                canRetry = false,
+            )
+        }
         if (id == activeId) dispatch(PttEvent.Translated)
         _state.value.cards.firstOrNull { it.id == id }?.let(::autoGenerate)
     }

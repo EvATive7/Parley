@@ -769,12 +769,9 @@ private fun LanguageBar(
 
 @Composable
 private fun LanguageButton(lang: Lang, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val motion = MaterialTheme.motionScheme
     FilledTonalButton(onClick = onClick, modifier = modifier) {
-        AnimatedContent(
+        RisingContent(
             targetState = lang,
-            transitionSpec = { riseAndFade(motion) },
-            contentAlignment = Alignment.Center,
             modifier = Modifier.weight(1f, fill = false),
             label = "lang",
         ) { l ->
@@ -820,16 +817,13 @@ private fun HintLine(
         // A press while translating starts the next sentence, so it reads the same as idle.
         else -> Phrase.HoldToTalk
     }
-    val motion = MaterialTheme.motionScheme
     Box(
         // Above the button, whose voice pulse grows into this space.
         modifier.zIndex(1f).fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(
+        RisingContent(
             targetState = HintText(phrase, if (phrase == Phrase.TimeLeft) leftSec else 0, langs),
-            transitionSpec = { riseAndFade(motion) },
-            contentAlignment = Alignment.Center,
             label = "hint",
         ) { t ->
             val colors = MaterialTheme.colorScheme

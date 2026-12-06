@@ -586,14 +586,15 @@ private fun TranslationBlock(
         fontSize = MaterialTheme.typography.bodyMedium.fontSize,
         fontWeight = FontWeight.Medium,
     )
+    val displayText = translation.text.trimEnd('\n', '\r')
     val bodyAnnotated = if (streaming) {
-        rememberStreamingAnnotatedString(translation.text, colors.onSurface)
+        rememberStreamingAnnotatedString(displayText, colors.onSurface)
     } else {
-        AnnotatedString(translation.text)
+        AnnotatedString(displayText)
     }
     val annotated = prefixedText(prefix, bodyAnnotated, prefixStyle)
-    val measureText = remember(translation.text, prefix, prefixStyle) {
-        prefixedText(prefix, AnnotatedString(translation.text), prefixStyle)
+    val measureText = remember(displayText, prefix, prefixStyle) {
+        prefixedText(prefix, AnnotatedString(displayText), prefixStyle)
     }
 
     Column(Modifier.fillMaxWidth()) {
