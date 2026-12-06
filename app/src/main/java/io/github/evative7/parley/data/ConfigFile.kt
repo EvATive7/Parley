@@ -35,7 +35,7 @@ import kotlinx.serialization.json.putJsonObject
  */
 object ConfigFile {
     const val FORMAT = "parley-config"
-    const val VERSION = 5
+    const val VERSION = 6
 
     private val json = Json { prettyPrint = true }
 
@@ -65,6 +65,7 @@ object ConfigFile {
             putJsonObject("asr") {
                 put("services", buildJsonArray { settings.asrServices.forEach { add(JsonPrimitive(it.id)) } })
                 put("grace_ms", settings.asrGraceMs)
+                put("late_correction", settings.asrLateCorrection)
                 putJsonObject("mock") {
                     put("speed", settings.mockAsrSpeed.name)
                     put("fault", settings.mockAsrFault.name)
@@ -190,6 +191,11 @@ object ConfigFile {
                 JsonObject(root + ("tts" to JsonObject(tts + ("voices" to migratedVoices))))
             }
         },
+        // 5 → 6: speculative refinement after the wait window became its own toggle, enabled by default.
+        { root ->
+            val asr = root.obj("asr") ?: JsonObject(emptyMap())
+            JsonObject(root + ("asr" to JsonObject(asr + ("late_correction" to JsonPrimitive(true)))))
+        },
     )
 
     init {
@@ -243,6 +249,7 @@ object ConfigFile {
         return ServiceSettings(
             asrServices = services,
             asrGraceMs = graceMs,
+            asrLateCorrection = asr?.boolean("late_correction") ?: true,
             dashScopeRegion = DashScopeRegion.fromName(dashScope?.string("region")),
             dashScopeKey = dashScope?.string("key").orEmpty(),
             openAiKey = providers?.obj("openai")?.string("key").orEmpty(),

@@ -172,7 +172,9 @@
     <string name="settings_asr_services_hint">Chọn một hoặc nhiều dịch vụ. Tất cả cùng lắng nghe: kết quả nhanh nhất được hiển thị, các kết quả còn lại hỗ trợ bản dịch.</string>
     <string name="settings_asr_grace">Thời gian chờ kết quả ứng viên</string>
     <string name="settings_asr_grace_value">%1$.1f giây</string>
-    <string name="settings_asr_grace_hint">Thời gian tiếp tục nhận kết quả từ các dịch vụ nhận dạng khác sau khi kết quả đầu tiên đến. Kết quả nhận được trong khoảng này được chuyển cho mô hình dịch làm tài liệu tham khảo; kết quả đến muộn hơn chỉ hiển thị trong chi tiết thẻ và không được dùng cho bản dịch hiện tại. Khoảng thời gian dài hơn giúp mô hình có thêm dữ liệu để so sánh, nhưng làm tăng độ trễ dịch.</string>
+    <string name="settings_asr_grace_hint">Thời gian chờ các dịch vụ nhận dạng khác trước khi bắt đầu dịch. Kết quả đến trong khoảng này được gửi làm tham chiếu cho bản dịch đầu tiên; kết quả đến muộn hơn vẫn hiển thị trong chi tiết thẻ.</string>
+    <string name="settings_asr_late_correction">Tự sửa bằng kết quả đến muộn</string>
+    <string name="settings_asr_late_correction_hint">Khi dịch vụ chậm hơn trả kết quả sau lúc bắt đầu dịch và có khác biệt từ khóa quan trọng, tự động dịch lại kèm tham chiếu đó và cập nhật thẻ mượt mà.</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">Xóa hội thoại</string>

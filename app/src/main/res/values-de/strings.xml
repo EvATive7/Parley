@@ -174,7 +174,9 @@
     <string name="settings_asr_services_hint">Wähle einen oder mehrere. Sie hören alle gleichzeitig zu: Das schnellste Ergebnis wird angezeigt, die übrigen helfen bei der Übersetzung.</string>
     <string name="settings_asr_grace">Wartezeit für Kandidaten</string>
     <string name="settings_asr_grace_value">%1$.1f s</string>
-    <string name="settings_asr_grace_hint">Wie lange nach dem ersten Ergebnis noch Ergebnisse anderer Erkennungsdienste angenommen werden. Ergebnisse aus diesem Zeitfenster werden dem Übersetzungsmodell als Referenz übergeben; spätere Ergebnisse erscheinen nur in den Kartendetails und werden für die aktuelle Übersetzung nicht verwendet. Ein längeres Zeitfenster gibt dem Modell mehr Vergleichsmaterial, erhöht aber die Übersetzungslatenz.</string>
+    <string name="settings_asr_grace_hint">Wie lange vor dem Start der Übersetzung auf weitere Erkennungsdienste gewartet wird. Ergebnisse innerhalb dieses Fensters fließen als Referenz in die erste Übersetzung ein; spätere erscheinen weiterhin in den Kartendetails.</string>
+    <string name="settings_asr_late_correction">Späte Ergebnisse automatisch korrigieren</string>
+    <string name="settings_asr_late_correction_hint">Wenn ein langsamerer Dienst nach Übersetzungsbeginn eintrifft und sich in Schlüsselwörtern unterscheidet, wird mit ihm als Referenz neu übersetzt und die Karte sanft aktualisiert.</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">Gespräch leeren</string>

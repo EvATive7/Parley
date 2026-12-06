@@ -633,7 +633,8 @@ class TranslateViewModel @Inject constructor(
                             copy(alternatives = alternatives + alternative)
                         } else this
                     }
-                    if (accepted && TranscriptDivergence.isSubstantive(primary, alternative.text)) {
+                    val correct = settings.current?.asrLateCorrection ?: true
+                    if (accepted && correct && TranscriptDivergence.isSubstantive(primary, alternative.text)) {
                         correctTranslation(id, primary)
                     }
                 }

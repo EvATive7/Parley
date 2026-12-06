@@ -173,7 +173,9 @@
     <string name="settings_asr_services_hint">Scegline uno o più. Ascoltano tutti contemporaneamente: viene mostrato il risultato più veloce e gli altri aiutano la traduzione.</string>
     <string name="settings_asr_grace">Tempo di attesa dei candidati</string>
     <string name="settings_asr_grace_value">%1$.1f s</string>
-    <string name="settings_asr_grace_hint">Per quanto tempo continuare ad accettare i risultati degli altri servizi di riconoscimento dopo l\'arrivo del primo. I risultati ricevuti in questo intervallo vengono passati al modello di traduzione come riferimenti; quelli successivi compaiono solo nei dettagli della scheda e non vengono usati per la traduzione in corso. Un intervallo più lungo offre al modello più elementi da confrontare, a costo di una maggiore latenza di traduzione.</string>
+    <string name="settings_asr_grace_hint">Quanto tempo attendere gli altri servizi di riconoscimento prima di avviare la traduzione. I risultati ricevuti entro questo intervallo fanno da riferimento alla prima traduzione; quelli successivi restano visibili nei dettagli della scheda.</string>
+    <string name="settings_asr_late_correction">Correggi con risultati in ritardo</string>
+    <string name="settings_asr_late_correction_hint">Quando un servizio più lento arriva dopo l\'inizio della traduzione e differisce nelle parole chiave, ritraduce usandolo come riferimento e aggiorna la scheda fluidamente.</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">Cancella conversazione</string>

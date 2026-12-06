@@ -172,7 +172,9 @@
     <string name="settings_asr_services_hint">Pilih satu atau lebih. Semuanya mendengarkan sekaligus: hasil tercepat ditampilkan, dan sisanya membantu terjemahan.</string>
     <string name="settings_asr_grace">Waktu tunggu kandidat</string>
     <string name="settings_asr_grace_value">%1$.1f dtk</string>
-    <string name="settings_asr_grace_hint">Berapa lama terus menerima hasil dari layanan pengenalan lain setelah hasil pertama tiba. Hasil yang diterima dalam jendela ini diteruskan ke model terjemahan sebagai referensi; hasil yang lebih lambat hanya muncul di detail kartu dan tidak digunakan untuk terjemahan saat ini. Jendela yang lebih lama memberi model lebih banyak bahan perbandingan, dengan konsekuensi latensi terjemahan yang lebih tinggi.</string>
+    <string name="settings_asr_grace_hint">Berapa lama menunggu layanan pengenalan lain sebelum mulai menerjemahkan. Hasil dalam jendela ini ikut menjadi referensi terjemahan awal; hasil yang lebih lambat tetap tampil di detail kartu.</string>
+    <string name="settings_asr_late_correction">Koreksi otomatis hasil terlambat</string>
+    <string name="settings_asr_late_correction_hint">Saat layanan yang lebih lambat tiba setelah terjemahan dimulai dan berbeda pada kata inti, terjemahkan ulang dengan referensi tersebut lalu perbarui kartu dengan halus.</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">Hapus percakapan</string>

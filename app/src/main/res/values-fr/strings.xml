@@ -174,7 +174,9 @@
     <string name="settings_asr_services_hint">Choisissez-en un ou plusieurs. Ils écoutent tous en même temps : le résultat le plus rapide est affiché et les autres aident à la traduction.</string>
     <string name="settings_asr_grace">Temps d’attente des candidats</string>
     <string name="settings_asr_grace_value">%1$.1f s</string>
-    <string name="settings_asr_grace_hint">Durée pendant laquelle les résultats des autres services de reconnaissance sont encore acceptés après l’arrivée du premier. Les résultats reçus pendant cette période sont transmis au modèle de traduction comme références ; les résultats plus tardifs n’apparaissent que dans les détails de la carte et ne servent pas à la traduction en cours. Une période plus longue donne au modèle davantage d’éléments à comparer, au prix d’une latence de traduction plus élevée.</string>
+    <string name="settings_asr_grace_hint">Durée d’attente des autres services de reconnaissance avant de lancer la traduction. Les résultats reçus dans ce délai servent de référence à la première traduction ; les plus tardifs restent affichés dans les détails de la carte.</string>
+    <string name="settings_asr_late_correction">Corriger avec les résultats tardifs</string>
+    <string name="settings_asr_late_correction_hint">Lorsqu’un service plus lent arrive après le début de la traduction avec une différence de mots clés, relance la traduction avec cette référence et met à jour la carte en douceur.</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">Effacer la conversation</string>

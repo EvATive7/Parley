@@ -174,7 +174,9 @@
     <string name="settings_asr_services_hint">Elige uno o varios. Todos escuchan a la vez: se muestra el resultado más rápido y los demás ayudan a la traducción.</string>
     <string name="settings_asr_grace">Tiempo de espera de candidatos</string>
     <string name="settings_asr_grace_value">%1$.1f s</string>
-    <string name="settings_asr_grace_hint">Cuánto tiempo se siguen aceptando resultados de otros servicios de reconocimiento después de recibir el primero. Los resultados recibidos en este intervalo se pasan al modelo de traducción como referencias; los posteriores solo aparecen en los detalles de la tarjeta y no se usan para la traducción actual. Un intervalo más largo da al modelo más material para comparar, a costa de una mayor latencia de traducción.</string>
+    <string name="settings_asr_grace_hint">Cuánto tiempo esperar a otros servicios de reconocimiento antes de iniciar la traducción. Los resultados recibidos dentro de este margen se incluyen como referencia en la primera traducción; los posteriores siguen apareciendo en los detalles de la tarjeta.</string>
+    <string name="settings_asr_late_correction">Autocorregir con resultados tardíos</string>
+    <string name="settings_asr_late_correction_hint">Si un servicio más lento llega después de iniciar la traducción y difiere en palabras clave, vuelve a traducir con él como referencia y actualiza la tarjeta suavemente.</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">Borrar conversación</string>

@@ -176,7 +176,9 @@
     <string name="settings_asr_services_hint">可複選。所選服務同時辨識：顯示最快的結果，其餘結果供翻譯參考。</string>
     <string name="settings_asr_grace">候選結果等待時長</string>
     <string name="settings_asr_grace_value">%1$.1f 秒</string>
-    <string name="settings_asr_grace_hint">首個辨識結果返回後，繼續接收其他辨識服務結果的時長。在此時長內返回的結果將作為參考提供給翻譯模型；逾時返回的結果僅在卡片詳情中顯示，不參與本次翻譯。時長越長，可供參考的結果越充分，翻譯延遲也相應增加。</string>
+    <string name="settings_asr_grace_hint">首個辨識結果返回後，開始翻譯前繼續等待其他辨識服務的時長。在此時長內返回的結果會一併作為參考送入首次翻譯；逾時到達的結果仍會在卡片詳情中顯示。</string>
+    <string name="settings_asr_late_correction">遲到結果自動糾偏</string>
+    <string name="settings_asr_late_correction_hint">當較慢的辨識結果在開始翻譯後才返回且與主結果存在核心詞差異時，自動以它為參考重新翻譯並平滑更新譯文。</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">清除對話</string>

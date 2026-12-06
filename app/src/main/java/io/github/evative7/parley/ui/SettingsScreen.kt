@@ -290,6 +290,9 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                     ) { draft = draft.copy(asrServices = it) }
                     if (draft.asrServices.size > 1) {
                         AsrGraceField(draft.asrGraceMs, !saving) { draft = draft.copy(asrGraceMs = it) }
+                        AsrLateCorrectionField(draft.asrLateCorrection, !saving) {
+                            draft = draft.copy(asrLateCorrection = it)
+                        }
                     }
                     if (AsrProvider.Mock in asrProviders) {
                         ProviderFields(AsrProvider.Mock, draft, !saving, emptyList()) { draft = it }
@@ -406,6 +409,24 @@ private fun AsrGraceField(valueMs: Long, enabled: Boolean, onChange: (Long) -> U
 }
 
 private const val GRACE_STEP_MS = 500L
+
+@Composable
+private fun AsrLateCorrectionField(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Column(Modifier.padding(bottom = 4.dp)) {
+        SettingsSwitch(
+            title = stringResource(R.string.settings_asr_late_correction),
+            checked = checked,
+            enabled = enabled,
+            onChange = onChange,
+        )
+        Text(
+            stringResource(R.string.settings_asr_late_correction_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
 
 @Composable
 private fun TtsCard(draft: ServiceSettings, enabled: Boolean, onChange: (ServiceSettings) -> Unit) {

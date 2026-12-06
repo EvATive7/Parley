@@ -174,7 +174,9 @@
     <string name="settings_asr_services_hint">1 つ以上選択してください。すべてが同時に聞き取り、最も速い結果が表示され、残りは翻訳に役立ちます。</string>
     <string name="settings_asr_grace">候補の待ち時間</string>
     <string name="settings_asr_grace_value">%1$.1f 秒</string>
-    <string name="settings_asr_grace_hint">最初の結果が届いた後、他の認識サービスの結果を受け付け続ける時間です。この時間内に届いた結果は参照情報として翻訳モデルに渡されます。それより後の結果はカードの詳細にのみ表示され、今回の翻訳には使われません。時間を長くするとモデルが比較できる材料が増えますが、翻訳の遅延も大きくなります。</string>
+    <string name="settings_asr_grace_hint">最初の認識結果が届いた後、翻訳を始める前に他の認識サービスを待つ時間です。この時間内に届いた結果は初回翻訳の参照として渡され、それより遅い結果もカードの詳細に表示されます。</string>
+    <string name="settings_asr_late_correction">遅れた結果で自動補正</string>
+    <string name="settings_asr_late_correction_hint">翻訳開始後に届いた別の認識結果に重要な語句の違いがある場合、それを参照情報として再翻訳し、訳文を滑らかに更新します。</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">会話を消去</string>

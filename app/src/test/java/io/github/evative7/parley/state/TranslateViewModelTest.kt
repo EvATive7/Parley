@@ -575,6 +575,26 @@ class TranslateViewModelTest {
         assertEquals(1, corrected.revision)
     }
 
+    @Test fun `late transcript is saved without re-translating when late correction is disabled`() = runTest {
+        speechSettings = speechSettings.copy(asrLateCorrection = false)
+        val late = MutableSharedFlow<AsrAlternative>()
+        nextTranscript = Transcript("转15元", Lang("zh"), late = flow { emit(late.first()) })
+        translation = { flowOf("draft") }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+
+        late.emit(AsrAlternative(AsrService.MockNonStream, "转50元"))
+        runCurrent()
+        val card = vm.state.value.cards.single()
+        assertEquals(listOf(AsrAlternative(AsrService.MockNonStream, "转50元")), card.alternatives)
+        assertEquals("draft", card.translations.single().text)
+        assertEquals(0, card.translations.single().revision)
+        assertEquals(1, translatedSources.size)
+    }
+
     @Test fun `correction equal to visible translation does not bump revision`() = runTest {
         val late = MutableSharedFlow<AsrAlternative>()
         nextTranscript = Transcript("我去", Lang("zh"), late = flow { emit(late.first()) })

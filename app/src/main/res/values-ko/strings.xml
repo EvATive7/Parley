@@ -174,7 +174,9 @@
     <string name="settings_asr_services_hint">하나 이상 선택하세요. 모두 동시에 듣고 가장 빠른 결과가 표시되며 나머지는 번역에 도움이 됩니다.</string>
     <string name="settings_asr_grace">후보 대기 시간</string>
     <string name="settings_asr_grace_value">%1$.1f초</string>
-    <string name="settings_asr_grace_hint">첫 결과가 도착한 뒤 다른 인식 서비스의 결과를 계속 받아들이는 시간입니다. 이 시간 안에 받은 결과는 참고 자료로 번역 모델에 전달됩니다. 그 이후의 결과는 카드 상세에만 표시되며 현재 번역에는 사용되지 않습니다. 시간을 길게 하면 모델이 비교할 자료가 늘어나지만 번역 지연도 커집니다.</string>
+    <string name="settings_asr_grace_hint">첫 인식 결과가 도착한 뒤 번역을 시작하기 전에 다른 인식 서비스를 기다리는 시간입니다. 이 시간 안에 도착한 결과는 첫 번역의 참고 자료로 전달되며, 늦게 온 결과도 카드 상세에는 표시됩니다.</string>
+    <string name="settings_asr_late_correction">늦게 온 결과로 자동 보정</string>
+    <string name="settings_asr_late_correction_hint">번역이 시작된 뒤 도착한 느린 인식 결과에 핵심 단어 차이가 있으면, 이를 참고 자료로 다시 번역해 번역문을 부드럽게 업데이트합니다.</string>
 
     <!-- Clear conversation -->
     <string name="clear_conversation">대화 지우기</string>

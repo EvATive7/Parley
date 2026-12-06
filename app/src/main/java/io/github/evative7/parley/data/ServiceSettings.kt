@@ -21,9 +21,14 @@ data class ServiceSettings(
     val asrServices: List<AsrService> = listOf(AsrService.Default),
     /**
      * With several services, how long the others may still answer once the first has, for the translator to
-     * compare; later answers are only shown.
+     * compare before the first translation starts.
      */
     val asrGraceMs: Long = DEFAULT_ASR_GRACE_MS,
+    /**
+     * Whether slower recognizers arriving after the wait window may refine or re-translate the card when they
+     * diverge substantively from the primary transcript.
+     */
+    val asrLateCorrection: Boolean = true,
     // Provider credentials are shared by every service from that provider.
     val dashScopeRegion: DashScopeRegion = DashScopeRegion.Beijing,
     val dashScopeKey: String = "",

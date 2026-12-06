@@ -23,6 +23,7 @@ class ConfigFileTest {
     private val settings = ServiceSettings(
         asrServices = listOf(AsrService.DoubaoSeedAsr20Stream, AsrService.FunAsrRealtimeNonStream),
         asrGraceMs = 2_500,
+        asrLateCorrection = false,
         dashScopeRegion = DashScopeRegion.Singapore,
         dashScopeKey = "ds",
         openAiKey = "oa",
@@ -146,6 +147,13 @@ class ConfigFileTest {
         assertEquals(ServiceSettings.DEFAULT_ASR_GRACE_MS, ConfigFile.decode(missing).asrGraceMs)
         val huge = """{"format":"parley-config","version":2,"asr":{"grace_ms":999999}}"""
         assertEquals(ServiceSettings.MAX_ASR_GRACE_MS, ConfigFile.decode(huge).asrGraceMs)
+    }
+
+    @Test fun `a version 5 file migrates with late correction enabled by default`() {
+        val v5 = """{"format":"parley-config","version":5,"asr":{"services":["fun-asr-realtime-non-stream-input"],"grace_ms":0}}"""
+        val decoded = ConfigFile.decode(v5)
+        assertEquals(0L, decoded.asrGraceMs)
+        assertTrue(decoded.asrLateCorrection)
     }
 
     @Test fun `a version 0 file is not a configuration`() {
