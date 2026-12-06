@@ -229,4 +229,6 @@
     <string name="settings_tts_price_doubao">每 1 萬字元 ¥3；一個漢字計一個字元。</string>
     <string name="settings_tts_price_minimax_turbo">中國區每 1 萬字元 ¥2；國際區每 100 萬字元 $60。一個漢字計兩個字元。</string>
     <string name="settings_tts_price_minimax_hd">中國區每 1 萬字元 ¥3.5；國際區每 100 萬字元 $100。一個漢字計兩個字元。</string>
+    <string name="delete_card_title">要刪除這張卡片嗎？</string>
+    <string name="delete_card_body">這張卡片會從本機刪除，且無法復原。</string>
 </resources>

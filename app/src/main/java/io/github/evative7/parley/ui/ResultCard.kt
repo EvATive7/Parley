@@ -1,6 +1,8 @@
 package io.github.evative7.parley.ui
 
+import android.content.res.Resources
 import androidx.annotation.DrawableRes
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -60,7 +62,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -71,6 +76,7 @@ import io.github.evative7.parley.state.CardStage
 import io.github.evative7.parley.state.CardTranslation
 import io.github.evative7.parley.state.CardState
 import io.github.evative7.parley.state.ErrorKind
+import io.github.evative7.parley.state.LangPair
 import io.github.evative7.parley.tts.PlaybackState
 
 @Composable
@@ -97,7 +103,7 @@ fun ResultCard(
         Column(
             Modifier
                 .animateContentSize(motion.defaultSpatialSpec())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         ) {
             val waitingForSource = card.source.isEmpty() &&
                 (card.stage == CardStage.Listening || card.stage == CardStage.Recognizing)
@@ -106,7 +112,7 @@ fun ResultCard(
             } else if (card.source.isNotEmpty()) {
                 StreamingText(
                     text = card.source,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -168,35 +174,35 @@ fun ResultCell(
     // An error before anything was heard leaves this side blank; the other side carries the message.
     if (text.isEmpty() && !waiting && !showError) return
 
-    val translated = cell is CardCell.Translation
     TappableCard(
         card,
-        source = if (translated) "" else text,
-        translations = if (cell is CardCell.Translation) listOf(cell.translation) else emptyList(),
+        source = card.source,
+        translations = card.translations,
         onCopy = onCopy, onDelete = onDelete, onSpeak = onSpeak,
         modifier = modifier, turn = turn, onEdit = onEdit, editEnabled = retryEnabled, shape = shape,
     ) {
         Column(
             Modifier
                 .animateContentSize(motion.defaultSpatialSpec())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         ) {
             if (waiting) {
                 SkeletonLines(Modifier.fillMaxWidth())
             } else if (text.isNotEmpty()) {
-                StreamingText(
-                    text = text,
-                    style = if (translated) {
-                        MaterialTheme.typography.headlineSmallEmphasized
-                    } else {
-                        MaterialTheme.typography.bodyLarge
-                    },
-                    color = if (translated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (cell is CardCell.Translation && card.stage == CardStage.Done) {
-                    Spacer(Modifier.size(2.dp))
-                    SpeechButton(cell.translation) { onSpeak(cell.translation) }
+                if (cell is CardCell.Translation) {
+                    TranslationBlock(
+                        translation = cell.translation,
+                        streaming = true,
+                        speechEnabled = card.stage == CardStage.Done,
+                        onSpeak = { onSpeak(cell.translation) },
+                    )
+                } else {
+                    StreamingText(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
             if (showError) ErrorRow(card, onRetry, retryEnabled, belowText = text.isNotEmpty() || waiting)
@@ -278,6 +284,8 @@ private fun CardDialog(
     val colors = MaterialTheme.colorScheme
     val configuration = LocalConfiguration.current
     var editing by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val bilingual = rememberBilingual(card.langs)
     // Face to face, the editor turns back upright: the keyboard follows the device, not either reader.
     val turn = if (editing) Turn.None else turn
     Dialog(
@@ -301,18 +309,26 @@ private fun CardDialog(
             color = colors.surfaceContainerHigh,
         ) {
             Column(Modifier.padding(top = 24.dp, bottom = 16.dp)) {
-                Text(
-                    if (editing) stringResource(R.string.edit_source_title) else card.direction(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.primary,
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
+                val header = if (editing) bilingual { it.getString(R.string.edit_source_title) } else listOf(card.direction())
+                Column(Modifier.padding(horizontal = 24.dp)) {
+                    for (line in header) {
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.primary,
+                        )
+                    }
+                }
                 Spacer(Modifier.size(16.dp))
 
                 if (editing && onEdit != null) {
                     SourceEditor(
-                        card.source, enabled = editEnabled, submitLabel = stringResource(R.string.action_retranslate),
-                        onSubmit = onEdit, onCancel = { editing = false },
+                        card.source,
+                        enabled = editEnabled,
+                        submitLabels = bilingual { it.getString(R.string.action_retranslate) },
+                        cancelLabels = bilingual { it.getString(R.string.action_cancel) },
+                        onSubmit = onEdit,
+                        onCancel = { editing = false },
                     )
                 } else {
                     // A long translation scrolls; the buttons stay in place.
@@ -351,40 +367,115 @@ private fun CardDialog(
                     Spacer(Modifier.size(24.dp))
                     // Translations first: they're what the other person needs.
                     val plain = source.isEmpty() || translations.isEmpty()
-                    val copyLabel = stringResource(R.string.action_copy)
-                    val copyTranslation = stringResource(R.string.action_copy_translation)
-                    val copyOriginal = stringResource(R.string.action_copy_original)
-                    val named = translations.associateWith {
-                        stringResource(R.string.action_copy_translation_to, it.to.nativeName())
-                    }
-                    val editLabel = stringResource(R.string.action_edit_source)
                     val actions = buildList {
                         for (t in translations) {
-                            val label = when {
-                                translations.size > 1 -> named.getValue(t)
-                                plain -> copyLabel
-                                else -> copyTranslation
+                            val labels = bilingual { res ->
+                                when {
+                                    translations.size > 1 -> res.getString(R.string.action_copy_translation_to, t.to.nativeName())
+                                    plain -> res.getString(R.string.action_copy)
+                                    else -> res.getString(R.string.action_copy_translation)
+                                }
                             }
-                            add(Action(R.drawable.ic_copy, label) { onCopy(t.text) })
+                            add(Action(R.drawable.ic_copy, labels) { onCopy(t.text) })
                         }
                         if (source.isNotEmpty()) {
-                            add(Action(R.drawable.ic_copy, if (plain) copyLabel else copyOriginal) { onCopy(source) })
+                            val labels = bilingual { res ->
+                                res.getString(if (plain) R.string.action_copy else R.string.action_copy_original)
+                            }
+                            add(Action(R.drawable.ic_copy, labels) { onCopy(source) })
                         }
                         if (onEdit != null) {
-                            add(Action(R.drawable.ic_edit, editLabel, enabled = editEnabled) { editing = true })
+                            add(
+                                Action(
+                                    R.drawable.ic_edit,
+                                    bilingual { it.getString(R.string.action_edit_source) },
+                                    enabled = editEnabled,
+                                ) { editing = true },
+                            )
                         }
                     }
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         ActionGroup(actions)
                         if (actions.isNotEmpty()) Spacer(Modifier.size(12.dp))
                         ActionBar(
-                            Action(R.drawable.ic_delete, stringResource(R.string.action_delete), onClick = onDelete),
+                            Action(
+                                R.drawable.ic_delete,
+                                bilingual { it.getString(R.string.action_delete) },
+                                onClick = { confirmDelete = true },
+                            ),
                             shape = BarShapes.single,
                             container = colors.errorContainer,
                             content = colors.onErrorContainer,
                             badge = colors.error,
                             onBadge = colors.onError,
                         )
+                    }
+                }
+            }
+        }
+    }
+    if (confirmDelete) {
+        ConfirmDeleteDialog(
+            langs = card.langs,
+            turn = turn,
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+            onDismiss = { confirmDelete = false },
+        )
+    }
+}
+
+@Composable
+private fun rememberBilingual(langs: LangPair): ((Resources) -> String) -> List<String> {
+    val first = rememberLangResources(langs.first)
+    val second = rememberLangResources(langs.second)
+    return remember(first, second) { { resolve -> listOf(first, second).map(resolve).distinct() } }
+}
+
+@Composable
+private fun ConfirmDeleteDialog(
+    langs: LangPair,
+    turn: Turn,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val bilingual = rememberBilingual(langs)
+    val titles = bilingual { it.getString(R.string.delete_card_title) }
+    val bodies = bilingual { it.getString(R.string.delete_card_body) }
+    val cancelLabel = bilingual { it.getString(R.string.action_cancel) }.joinToString(" / ")
+    val deleteLabel = bilingual { it.getString(R.string.action_delete) }.joinToString(" / ")
+
+    BasicAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = if (turn == Turn.None) Modifier else Modifier.padding(vertical = 24.dp).turned(turn),
+        properties = DialogProperties(usePlatformDefaultWidth = turn == Turn.None),
+    ) {
+        TurnedDialogWindow(turn)
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column {
+                    for (line in titles) {
+                        Text(line, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (line in bodies) {
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDismiss) { Text(cancelLabel) }
+                    TextButton(onClick = onConfirm) {
+                        Text(deleteLabel, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -436,70 +527,133 @@ private fun Translations(
         // Keyed by language: when one translation starts before the other, each keeps its own fade state
         // instead of inheriting the one that was in its position.
         key(t.to) {
-            if (spaced || i > 0) Spacer(Modifier.size(if (named) 8.dp else 4.dp))
+            if (spaced || i > 0) Spacer(Modifier.size(if (named) 6.dp else 2.dp))
             if (named) {
                 Text(t.to.nativeName(), style = MaterialTheme.typography.labelMedium, color = colors.primary)
                 Spacer(Modifier.size(2.dp))
             }
-            if (streaming) {
-                StreamingText(
-                    text = t.text,
-                    style = MaterialTheme.typography.headlineSmallEmphasized,
-                    color = colors.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(
-                    t.text,
-                    style = MaterialTheme.typography.headlineSmallEmphasized,
-                    color = colors.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            TranslationBlock(
+                translation = t,
+                streaming = streaming,
+                speechEnabled = speechEnabled,
+                onSpeak = { onSpeak(t) },
+            )
+        }
+    }
+}
+
+private val SpeechButtonSize = 32.dp
+private val SpeechGap = 6.dp
+private val SpeechReserve = SpeechButtonSize + SpeechGap
+
+/**
+ * Translation text with an optional playback button anchored at the top-right of the first line.
+ * Only line 1 leaves horizontal room for the button; wrapped lines below expand to full width.
+ */
+@Composable
+private fun TranslationBlock(
+    translation: CardTranslation,
+    streaming: Boolean,
+    speechEnabled: Boolean,
+    onSpeak: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.headlineSmallEmphasized
+    val annotated = if (streaming) {
+        rememberStreamingAnnotatedString(translation.text, colors.onSurface)
+    } else {
+        AnnotatedString(translation.text)
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        if (!speechEnabled) {
+            Text(annotated, Modifier.fillMaxWidth(), color = colors.onSurface, style = style)
+        } else {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val textMeasurer = rememberTextMeasurer()
+                val density = LocalDensity.current
+                val reservePx = with(density) { SpeechReserve.roundToPx() }
+                val line1WidthPx = (constraints.maxWidth - reservePx).coerceAtLeast(1)
+                val layout = remember(translation.text, style, line1WidthPx) {
+                    textMeasurer.measure(
+                        text = AnnotatedString(translation.text),
+                        style = style,
+                        constraints = Constraints(maxWidth = (line1WidthPx - 1).coerceAtLeast(1)),
+                    )
+                }
+                val rawSplit = if (layout.lineCount > 1) layout.getLineEnd(0, visibleEnd = false) else annotated.length
+                if (rawSplit <= 0 || rawSplit >= annotated.length) {
+                    Box(Modifier.fillMaxWidth()) {
+                        Text(
+                            text = annotated,
+                            style = style,
+                            color = colors.onSurface,
+                            modifier = Modifier.fillMaxWidth().padding(end = SpeechReserve),
+                        )
+                        SpeechButton(translation, onSpeak, Modifier.align(Alignment.TopEnd))
+                    }
+                } else {
+                    val line1End = if (annotated[rawSplit - 1] == '\n') rawSplit - 1 else rawSplit
+                    Column(Modifier.fillMaxWidth()) {
+                        Box(Modifier.fillMaxWidth()) {
+                            Text(
+                                text = annotated.subSequence(0, line1End),
+                                style = style,
+                                color = colors.onSurface,
+                                modifier = Modifier.fillMaxWidth().padding(end = SpeechReserve),
+                            )
+                            SpeechButton(translation, onSpeak, Modifier.align(Alignment.TopEnd))
+                        }
+                        Text(
+                            text = annotated.subSequence(rawSplit, annotated.length),
+                            style = style,
+                            color = colors.onSurface,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
-            if (speechEnabled) {
+            val playback = translation.playback
+            if (playback is PlaybackState.Failed && playback.noVoice) {
                 Spacer(Modifier.size(2.dp))
-                SpeechButton(t) { onSpeak(t) }
+                Text(
+                    stringResource(R.string.tts_unsupported_language),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SpeechButton(translation: CardTranslation, onClick: () -> Unit) {
+private fun SpeechButton(
+    translation: CardTranslation,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val playback = translation.playback
     val playing = playback == PlaybackState.Playing
     val failed = playback is PlaybackState.Failed
     val description = stringResource(if (playing) R.string.tts_stop else R.string.tts_play)
-    Row(
-        modifier = Modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        modifier = modifier
+            .size(SpeechButtonSize)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            if (playback == PlaybackState.Preparing) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(
-                    painterResource(if (playing) R.drawable.ic_stop else R.drawable.ic_volume_up),
-                    description,
-                    Modifier.size(20.dp),
-                    tint = if (failed) colors.error else colors.primary,
-                )
-            }
-        }
-        // Service errors are in the debug log; only a missing voice needs saying here.
-        if (playback is PlaybackState.Failed && playback.noVoice) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(R.string.tts_unsupported_language),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.error,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        if (playback == PlaybackState.Preparing) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                painterResource(if (playing) R.drawable.ic_stop else R.drawable.ic_volume_up),
+                description,
+                Modifier.size(20.dp),
+                tint = if (failed) colors.error else colors.primary,
             )
         }
     }
@@ -568,8 +722,13 @@ fun ManualInputDialog(onSubmit: (String) -> Unit, onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.size(16.dp))
                 SourceEditor(
-                    "", enabled = true, submitLabel = stringResource(R.string.action_translate),
-                    onSubmit = onSubmit, onCancel = onDismiss, placeholder = stringResource(R.string.manual_input_hint),
+                    "",
+                    enabled = true,
+                    submitLabels = listOf(stringResource(R.string.action_translate)),
+                    cancelLabels = listOf(stringResource(R.string.action_cancel)),
+                    onSubmit = onSubmit,
+                    onCancel = onDismiss,
+                    placeholder = stringResource(R.string.manual_input_hint),
                 )
             }
         }
@@ -581,7 +740,8 @@ fun ManualInputDialog(onSubmit: (String) -> Unit, onDismiss: () -> Unit) {
 private fun SourceEditor(
     source: String,
     enabled: Boolean,
-    submitLabel: String,
+    submitLabels: List<String>,
+    cancelLabels: List<String>,
     onSubmit: (String) -> Unit,
     onCancel: () -> Unit,
     placeholder: String? = null,
@@ -607,7 +767,7 @@ private fun SourceEditor(
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(BarGap)) {
         ActionBar(
             Action(
-                R.drawable.ic_translate, submitLabel,
+                R.drawable.ic_translate, submitLabels,
                 // Unchanged text would only translate the same thing again.
                 enabled = enabled && text.isNotBlank() && text.trim() != source,
             ) { onSubmit(text) },
@@ -618,7 +778,7 @@ private fun SourceEditor(
             onBadge = colors.onPrimary,
         )
         ActionBar(
-            Action(R.drawable.ic_arrow_back, stringResource(R.string.action_cancel), onClick = onCancel),
+            Action(R.drawable.ic_arrow_back, cancelLabels, onClick = onCancel),
             shape = BarShapes.last,
         )
     }
@@ -626,7 +786,7 @@ private fun SourceEditor(
 
 private class Action(
     @DrawableRes val icon: Int,
-    val label: String,
+    val labels: List<String>,
     val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
@@ -685,7 +845,7 @@ private fun ActionBar(
         contentColor = content,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 60.dp)
             .alpha(if (action.enabled) 1f else 0.38f),
     ) {
         Row(
@@ -699,11 +859,16 @@ private fun ActionBar(
                 Icon(painterResource(action.icon), null, Modifier.size(20.dp), tint = onBadge)
             }
             Spacer(Modifier.width(14.dp))
-            Text(
-                action.label,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                for (line in action.labels) {
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

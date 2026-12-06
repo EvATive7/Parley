@@ -235,4 +235,6 @@
     <string name="clear_conversation_title">Clear conversation?</string>
     <string name="clear_conversation_body">Every card in this conversation will be removed from this device. This can\'t be undone.</string>
     <string name="action_clear">Clear</string>
+    <string name="delete_card_title">Delete this card?</string>
+    <string name="delete_card_body">This card will be removed from this device. This can\'t be undone.</string>
 </resources>

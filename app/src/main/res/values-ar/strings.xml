@@ -236,4 +236,6 @@
     <string name="settings_tts_price_doubao">¥3 per 10,000 characters. One Chinese character counts as one character.</string>
     <string name="settings_tts_price_minimax_turbo">China: ¥2 per 10,000 characters. International: $60 per million characters. One Chinese character counts as two.</string>
     <string name="settings_tts_price_minimax_hd">China: ¥3.5 per 10,000 characters. International: $100 per million characters. One Chinese character counts as two.</string>
+    <string name="delete_card_title">حذف هذه البطاقة؟</string>
+    <string name="delete_card_body">ستُحذف هذه البطاقة من هذا الجهاز. لا يمكن التراجع عن ذلك.</string>
 </resources>

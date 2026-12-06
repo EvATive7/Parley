@@ -228,4 +228,6 @@
     <string name="settings_tts_price_doubao">1 万文字あたり ¥3。中国語の漢字 1 字は 1 文字として数えます。</string>
     <string name="settings_tts_price_minimax_turbo">中国：1 万文字あたり ¥2。国際：100 万文字あたり $60。中国語の漢字 1 字は 2 文字として数えます。</string>
     <string name="settings_tts_price_minimax_hd">中国：1 万文字あたり ¥3.5。国際：100 万文字あたり $100。中国語の漢字 1 字は 2 文字として数えます。</string>
+    <string name="delete_card_title">このカードを削除しますか？</string>
+    <string name="delete_card_body">このカードはこの端末から削除されます。元に戻すことはできません。</string>
 </resources>

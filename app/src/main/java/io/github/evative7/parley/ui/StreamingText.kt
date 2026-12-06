@@ -48,6 +48,13 @@ fun StreamingText(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val annotated = rememberStreamingAnnotatedString(text, color)
+    Text(annotated, modifier, color = color, style = style)
+}
+
+/** Builds an [AnnotatedString] whose newly appended fragments fade in over 150 ms. */
+@Composable
+fun rememberStreamingAnnotatedString(text: String, color: Color): AnnotatedString {
     val reduceMotion = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
     val segments = remember { mutableStateListOf<Segment>() }
@@ -72,8 +79,7 @@ fun StreamingText(
         }
     }
 
-    val annotated = streamingText(text, known, segments.map { it.start until it.end to it.alpha.value }, color)
-    Text(annotated, modifier, color = color, style = style)
+    return streamingText(text, known, segments.map { it.start until it.end to it.alpha.value }, color)
 }
 
 /**
