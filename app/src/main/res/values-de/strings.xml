@@ -15,7 +15,7 @@
     <string name="select_language">Sprache auswählen</string>
 
     <string name="ptt_hold_to_talk">Zum Sprechen gedrückt halten</string>
-    <string name="ptt_release_to_send">Zum Senden loslassen · Zum Abbrechen nach oben wischen</string>
+    <string name="ptt_release_to_send">Zum Senden loslassen, zum Abbrechen nach oben wischen</string>
     <string name="ptt_time_left">Noch %1$d s</string>
     <string name="ptt_release_to_cancel">Zum Abbrechen loslassen</string>
     <string name="ptt_recognizing">Erkennung läuft…</string>

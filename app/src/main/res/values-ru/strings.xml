@@ -15,7 +15,7 @@
     <string name="select_language">Выберите язык</string>
 
     <string name="ptt_hold_to_talk">Удерживайте, чтобы говорить</string>
-    <string name="ptt_release_to_send">Отпустите — отправить · Вверх — отмена</string>
+    <string name="ptt_release_to_send">Отпустите — отправить, вверх — отмена</string>
     <string name="ptt_time_left">Осталось %1$d с</string>
     <string name="ptt_release_to_cancel">Отпустите для отмены</string>
     <string name="ptt_recognizing">Распознавание…</string>

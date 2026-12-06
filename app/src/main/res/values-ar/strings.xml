@@ -15,7 +15,7 @@
     <string name="select_language">اختر اللغة</string>
 
     <string name="ptt_hold_to_talk">اضغط مطولاً للتحدث</string>
-    <string name="ptt_release_to_send">أفلت للإرسال · اسحب لأعلى للإلغاء</string>
+    <string name="ptt_release_to_send">أفلت للإرسال، اسحب لأعلى للإلغاء</string>
     <string name="ptt_time_left">متبقٍ %1$d ث</string>
     <string name="ptt_release_to_cancel">أفلت للإلغاء</string>
     <string name="ptt_recognizing">جارٍ التعرّف…</string>

@@ -16,7 +16,7 @@
     <string name="select_language">选择语言</string>
 
     <string name="ptt_hold_to_talk">按住说话</string>
-    <string name="ptt_release_to_send">松开发送 · 上滑取消</string>
+    <string name="ptt_release_to_send">松手发送，上滑取消</string>
     <string name="ptt_time_left">还剩 %1$d 秒</string>
     <string name="ptt_release_to_cancel">松开取消</string>
     <string name="ptt_recognizing">识别中…</string>

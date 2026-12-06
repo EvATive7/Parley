@@ -17,7 +17,7 @@
 
     <!-- Push-to-talk phrases, shown at the bottom in both conversation languages. -->
     <string name="ptt_hold_to_talk">Hold to talk</string>
-    <string name="ptt_release_to_send">Release to send · Slide up to cancel</string>
+    <string name="ptt_release_to_send">Release to send, slide up to cancel</string>
     <string name="ptt_time_left">%1$d s left</string>
     <string name="ptt_release_to_cancel">Release to cancel</string>
     <string name="ptt_recognizing">Recognizing…</string>

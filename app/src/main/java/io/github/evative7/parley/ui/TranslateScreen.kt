@@ -54,7 +54,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -379,26 +378,20 @@ private fun ConversationScreen(
 
     if (typing) {
         ManualInputDialog(
+            langs = state.langs,
             onSubmit = { typing = false; vm.submitText(it) },
             onDismiss = { typing = false },
         )
     }
 
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.clear_conversation_title)) },
-            text = { Text(stringResource(R.string.clear_conversation_body)) },
-            confirmButton = {
-                TextButton(onClick = { confirmClear = false; vm.clearConversation() }) {
-                    Text(stringResource(R.string.action_clear), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        BilingualConfirmDialog(
+            langs = state.langs,
+            title = R.string.clear_conversation_title,
+            body = R.string.clear_conversation_body,
+            confirmLabel = R.string.action_clear,
+            onConfirm = { confirmClear = false; vm.clearConversation() },
+            onDismiss = { confirmClear = false },
         )
     }
 
@@ -625,9 +618,8 @@ private fun MenuRow(
     val onBadgeColor = if (destructive) colors.onError else colors.onSecondaryContainer
     val chevronTint = if (destructive) colors.onErrorContainer else colors.onSurfaceVariant
     // Both languages look the same, as in the hint: neither party is the main one.
-    val lines = listOf(rememberLangResources(langs.first), rememberLangResources(langs.second))
-        .map { it.getString(label) }
-        .distinct()
+    val bilingual = rememberBilingual(langs)
+    val lines = bilingual { it.getString(label) }
     Surface(
         onClick = onClick,
         enabled = enabled,

@@ -1,7 +1,7 @@
 package io.github.evative7.parley.ui
 
-import android.content.res.Resources
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -103,7 +103,7 @@ fun ResultCard(
         Column(
             Modifier
                 .animateContentSize(motion.defaultSpatialSpec())
-                .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         ) {
             val waitingForSource = card.source.isEmpty() &&
                 (card.stage == CardStage.Listening || card.stage == CardStage.Recognizing)
@@ -184,7 +184,7 @@ fun ResultCell(
         Column(
             Modifier
                 .animateContentSize(motion.defaultSpatialSpec())
-                .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         ) {
             if (waiting) {
                 SkeletonLines(Modifier.fillMaxWidth())
@@ -415,8 +415,11 @@ private fun CardDialog(
         }
     }
     if (confirmDelete) {
-        ConfirmDeleteDialog(
+        BilingualConfirmDialog(
             langs = card.langs,
+            title = R.string.delete_card_title,
+            body = R.string.delete_card_body,
+            confirmLabel = R.string.action_delete,
             turn = turn,
             onConfirm = {
                 confirmDelete = false
@@ -428,24 +431,20 @@ private fun CardDialog(
 }
 
 @Composable
-private fun rememberBilingual(langs: LangPair): ((Resources) -> String) -> List<String> {
-    val first = rememberLangResources(langs.first)
-    val second = rememberLangResources(langs.second)
-    return remember(first, second) { { resolve -> listOf(first, second).map(resolve).distinct() } }
-}
-
-@Composable
-private fun ConfirmDeleteDialog(
+internal fun BilingualConfirmDialog(
     langs: LangPair,
-    turn: Turn,
+    @StringRes title: Int,
+    @StringRes body: Int,
+    @StringRes confirmLabel: Int,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    turn: Turn = Turn.None,
 ) {
     val bilingual = rememberBilingual(langs)
-    val titles = bilingual { it.getString(R.string.delete_card_title) }
-    val bodies = bilingual { it.getString(R.string.delete_card_body) }
-    val cancelLabel = bilingual { it.getString(R.string.action_cancel) }.joinToString(" / ")
-    val deleteLabel = bilingual { it.getString(R.string.action_delete) }.joinToString(" / ")
+    val titles = bilingual { it.getString(title) }
+    val bodies = bilingual { it.getString(body) }
+    val cancelText = bilingual { it.getString(R.string.action_cancel) }.joinToString(" / ")
+    val confirmText = bilingual { it.getString(confirmLabel) }.joinToString(" / ")
 
     BasicAlertDialog(
         onDismissRequest = onDismiss,
@@ -473,9 +472,9 @@ private fun ConfirmDeleteDialog(
                     }
                 }
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onDismiss) { Text(cancelLabel) }
+                    TextButton(onClick = onDismiss) { Text(cancelText) }
                     TextButton(onClick = onConfirm) {
-                        Text(deleteLabel, color = MaterialTheme.colorScheme.error)
+                        Text(confirmText, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -710,25 +709,29 @@ private fun TranscriptLine(text: String, service: AsrService) {
 
 /** Typing what to say instead of saying it; the text is translated like recognized speech. */
 @Composable
-fun ManualInputDialog(onSubmit: (String) -> Unit, onDismiss: () -> Unit) {
+fun ManualInputDialog(langs: LangPair, onSubmit: (String) -> Unit, onDismiss: () -> Unit) {
+    val bilingual = rememberBilingual(langs)
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(top = 24.dp, bottom = 16.dp)) {
-                Text(
-                    stringResource(R.string.manual_input),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
+                Column(Modifier.padding(horizontal = 24.dp)) {
+                    for (line in bilingual { it.getString(R.string.manual_input) }) {
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 Spacer(Modifier.size(16.dp))
                 SourceEditor(
                     "",
                     enabled = true,
-                    submitLabels = listOf(stringResource(R.string.action_translate)),
-                    cancelLabels = listOf(stringResource(R.string.action_cancel)),
+                    submitLabels = bilingual { it.getString(R.string.action_translate) },
+                    cancelLabels = bilingual { it.getString(R.string.action_cancel) },
                     onSubmit = onSubmit,
                     onCancel = onDismiss,
-                    placeholder = stringResource(R.string.manual_input_hint),
+                    placeholders = bilingual { it.getString(R.string.manual_input_hint) },
                 )
             }
         }
@@ -744,7 +747,7 @@ private fun SourceEditor(
     cancelLabels: List<String>,
     onSubmit: (String) -> Unit,
     onCancel: () -> Unit,
-    placeholder: String? = null,
+    placeholders: List<String> = emptyList(),
 ) {
     val colors = MaterialTheme.colorScheme
     var text by rememberSaveable { mutableStateOf(source) }
@@ -753,7 +756,13 @@ private fun SourceEditor(
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
-        placeholder = placeholder?.let { { Text(it) } },
+        placeholder = placeholders.takeIf { it.isNotEmpty() }?.let { lines ->
+            {
+                Column {
+                    for (line in lines) Text(line)
+                }
+            }
+        },
         textStyle = MaterialTheme.typography.bodyLarge,
         minLines = 3,
         maxLines = 8,
@@ -889,7 +898,7 @@ private fun CardState.direction(): String {
 private fun ErrorRow(card: CardState, onRetry: () -> Unit, retryEnabled: Boolean, belowText: Boolean) {
     if (card.stage != CardStage.Error) return
     // Alone in the card, it takes the card's own padding.
-    if (belowText) Spacer(Modifier.size(8.dp))
+    if (belowText) Spacer(Modifier.size(6.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             painterResource(R.drawable.ic_error), null,

@@ -15,7 +15,7 @@
     <string name="select_language">Chọn ngôn ngữ</string>
 
     <string name="ptt_hold_to_talk">Nhấn giữ để nói</string>
-    <string name="ptt_release_to_send">Thả để gửi · Vuốt lên để hủy</string>
+    <string name="ptt_release_to_send">Thả để gửi, vuốt lên để hủy</string>
     <string name="ptt_time_left">Còn %1$d giây</string>
     <string name="ptt_release_to_cancel">Thả để hủy</string>
     <string name="ptt_recognizing">Đang nhận dạng…</string>

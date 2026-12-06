@@ -15,7 +15,7 @@
     <string name="select_language">Pilih bahasa</string>
 
     <string name="ptt_hold_to_talk">Tahan untuk bicara</string>
-    <string name="ptt_release_to_send">Lepas untuk kirim · Geser ke atas untuk batal</string>
+    <string name="ptt_release_to_send">Lepas untuk kirim, geser ke atas untuk batal</string>
     <string name="ptt_time_left">Sisa %1$d dtk</string>
     <string name="ptt_release_to_cancel">Lepas untuk batal</string>
     <string name="ptt_recognizing">Mengenali…</string>

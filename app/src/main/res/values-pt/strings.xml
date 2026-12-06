@@ -15,7 +15,7 @@
     <string name="select_language">Selecionar idioma</string>
 
     <string name="ptt_hold_to_talk">Mantenha pressionado para falar</string>
-    <string name="ptt_release_to_send">Solte para enviar · Deslize ↑ para cancelar</string>
+    <string name="ptt_release_to_send">Solte para enviar, deslize para cima para cancelar</string>
     <string name="ptt_time_left">Faltam %1$d s</string>
     <string name="ptt_release_to_cancel">Solte para cancelar</string>
     <string name="ptt_recognizing">Reconhecendo…</string>

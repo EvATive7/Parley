@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import io.github.evative7.parley.model.Lang
+import io.github.evative7.parley.state.LangPair
 
 /** App resources resolved for [lang] instead of the device language, for text meant for either party. */
 @Composable
@@ -26,6 +27,14 @@ fun rememberLangResources(lang: Lang): Resources {
         val config = Configuration(configuration).apply { setLocale(lang.locale) }
         context.createConfigurationContext(config).resources
     }
+}
+
+/** Resolves a string resource across both languages of [langs], dropping duplicates. */
+@Composable
+fun rememberBilingual(langs: LangPair): ((Resources) -> String) -> List<String> {
+    val first = rememberLangResources(langs.first)
+    val second = rememberLangResources(langs.second)
+    return remember(first, second) { { resolve -> listOf(first, second).map(resolve).distinct() } }
 }
 
 /**
