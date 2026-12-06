@@ -108,7 +108,6 @@ import io.github.evative7.parley.state.CardState
 import io.github.evative7.parley.state.Hint
 import io.github.evative7.parley.state.LangPair
 import io.github.evative7.parley.state.PttPhase
-import io.github.evative7.parley.state.PttStateMachine
 import io.github.evative7.parley.state.TranslateViewModel
 import io.github.evative7.parley.state.UiState
 import io.github.evative7.parley.state.SettingsViewModel
@@ -187,7 +186,6 @@ private fun ConversationScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val volume = vm.volume.collectAsStateWithLifecycle()
-    val elapsed = vm.elapsedMs.collectAsStateWithLifecycle()
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     // Which language bar slot the picker dialog is open for.
@@ -275,7 +273,7 @@ private fun ConversationScreen(
                 ) {
                     Box(Modifier.weight(1f).zIndex(1f)) {
                         HintLine(
-                            state.phase, state.hint, listOf(state.langs.first), { elapsed.value },
+                            state.phase, state.hint, listOf(state.langs.first),
                             Modifier.turned(Turn.Clockwise).fillMaxSize(),
                             maxLines = Int.MAX_VALUE,
                         )
@@ -283,7 +281,7 @@ private fun ConversationScreen(
                     pttButton(Modifier)
                     Box(Modifier.weight(1f).zIndex(1f)) {
                         HintLine(
-                            state.phase, state.hint, listOf(state.langs.second), { elapsed.value },
+                            state.phase, state.hint, listOf(state.langs.second),
                             Modifier.turned(Turn.CounterClockwise).fillMaxSize(),
                             maxLines = Int.MAX_VALUE,
                         )
@@ -354,7 +352,6 @@ private fun ConversationScreen(
                             phase = state.phase,
                             hint = state.hint,
                             langs = listOf(state.langs.first, state.langs.second),
-                            elapsedMs = { elapsed.value },
                         )
                     },
                     talk = { pttButton(Modifier) },
@@ -785,13 +782,12 @@ private fun LanguageButton(lang: Lang, onClick: () -> Unit, modifier: Modifier =
 private enum class Phrase(@StringRes val res: Int) {
     HoldToTalk(R.string.ptt_hold_to_talk),
     ReleaseToSend(R.string.ptt_release_to_send),
-    TimeLeft(R.string.ptt_time_left),
     ReleaseToCancel(R.string.ptt_release_to_cancel),
     Recognizing(R.string.ptt_recognizing),
     Copied(R.string.ptt_copied),
 }
 
-private data class HintText(val phrase: Phrase, val seconds: Int, val langs: List<Lang>)
+private data class HintText(val phrase: Phrase, val langs: List<Lang>)
 
 /**
  * What the button does right now, in each of [langs], so whoever holds the phone can read it.
@@ -803,14 +799,11 @@ private fun HintLine(
     phase: PttPhase,
     hint: Hint?,
     langs: List<Lang>,
-    elapsedMs: () -> Long,
     modifier: Modifier = Modifier,
     maxLines: Int = 1,
 ) {
-    val leftSec = ((PttStateMachine.MAX_RECORD_MS - elapsedMs()) / 1000 + 1).toInt()
     val phrase = when {
         phase == PttPhase.CancelArmed -> Phrase.ReleaseToCancel
-        phase == PttPhase.Recording && leftSec <= 10 -> Phrase.TimeLeft
         phase == PttPhase.Recording -> Phrase.ReleaseToSend
         phase == PttPhase.Recognizing -> Phrase.Recognizing
         hint == Hint.Copied -> Phrase.Copied
@@ -823,13 +816,13 @@ private fun HintLine(
         contentAlignment = Alignment.Center,
     ) {
         RisingContent(
-            targetState = HintText(phrase, if (phrase == Phrase.TimeLeft) leftSec else 0, langs),
+            targetState = HintText(phrase, langs),
             label = "hint",
         ) { t ->
             val colors = MaterialTheme.colorScheme
             // Both languages look the same: neither party is the main one.
             val color = if (t.phrase == Phrase.ReleaseToCancel) colors.error else colors.onSurfaceVariant
-            val lines = t.langs.map { rememberLangResources(it).getString(t.phrase.res, t.seconds) }
+            val lines = t.langs.map { rememberLangResources(it).getString(t.phrase.res) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // Languages without their own phrases fall back to English; don't print it twice.
                 for (line in lines.distinct()) {

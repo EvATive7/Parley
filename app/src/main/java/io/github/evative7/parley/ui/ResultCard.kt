@@ -3,12 +3,15 @@ package io.github.evative7.parley.ui
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -573,6 +576,24 @@ private val SpeechReserve = SpeechButtonSize + SpeechGap
  */
 @Composable
 private fun TranslationBlock(
+    translation: CardTranslation,
+    streaming: Boolean,
+    speechEnabled: Boolean,
+    onSpeak: () -> Unit,
+    prefix: String? = null,
+) {
+    AnimatedContent(
+        targetState = translation,
+        contentKey = { it.revision },
+        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+        label = "translation correction",
+    ) { displayed ->
+        TranslationBlockContent(displayed, streaming, speechEnabled, onSpeak, prefix)
+    }
+}
+
+@Composable
+private fun TranslationBlockContent(
     translation: CardTranslation,
     streaming: Boolean,
     speechEnabled: Boolean,

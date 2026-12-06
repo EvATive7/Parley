@@ -23,13 +23,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -52,7 +55,7 @@ class TranslateViewModelTest {
     private val sessions = mutableListOf<Session>()
     private var openError: ServiceException? = null
     private var nextTranscript = Transcript("你好", Lang("zh"))
-    private var finishBlock: (suspend () -> Transcript)? = null
+    private var finishBlock: (suspend Session.() -> Transcript)? = null
     private var feedError: ServiceException? = null
     private var translation: (String) -> Flow<String> = { flowOf("Hello") }
     private val translatedSources = mutableListOf<String>()
@@ -77,6 +80,9 @@ class TranslateViewModelTest {
 
     private inner class Session : RecognitionSession {
         override val partials = MutableStateFlow("")
+        val segmentEvents = Channel<io.github.evative7.parley.asr.TranscriptSegment>(Channel.UNLIMITED)
+        override val segments = segmentEvents.receiveAsFlow()
+        override val progress = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
         val transcript = nextTranscript
         var cancelled = false
         var finished = false
@@ -84,9 +90,16 @@ class TranslateViewModelTest {
         override suspend fun finish(): Transcript {
             finished = true
             assertTrue("Microphone must be released before finish", recorderStopped)
-            return finishBlock?.invoke() ?: transcript
+            return try {
+                finishBlock?.invoke(this) ?: transcript
+            } finally {
+                segmentEvents.close()
+            }
         }
-        override fun cancel() { cancelled = true }
+        override fun cancel() {
+            cancelled = true
+            segmentEvents.close()
+        }
     }
 
     private fun vm(): TranslateViewModel {
@@ -275,7 +288,7 @@ class TranslateViewModelTest {
         runCurrent()
         release(vm)
         runCurrent()
-        advanceTimeBy(10_001)
+        advanceTimeBy(20_001)
         runCurrent()
         val card = vm.state.value.cards.single()
         assertEquals(ErrorKind.Timeout, card.error)
@@ -284,6 +297,196 @@ class TranslateViewModelTest {
         vm.onRetry(card.id)
         assertEquals(PttPhase.Error, vm.state.value.phase)
         assertTrue(translatedSources.isEmpty())
+    }
+
+    @Test fun `ASR progress heartbeats allow total work beyond stall timeout`() = runTest {
+        finishBlock = {
+            delay(15_000)
+            progress.emit(Unit)
+            delay(15_000)
+            transcript
+        }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+
+        advanceTimeBy(25_000)
+        runCurrent()
+        assertEquals(PttPhase.Recognizing, vm.state.value.phase)
+
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(PttPhase.Result, vm.state.value.phase)
+    }
+
+    @Test fun `translation fragments reset stall timeout beyond ten seconds total`() = runTest {
+        translation = { flow {
+            emit("A")
+            delay(15_000)
+            emit("B")
+            delay(15_000)
+            emit("C")
+        } }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+        assertEquals("A", vm.state.value.cards.single().translations.single().text)
+
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals("ABC", vm.state.value.cards.single().translations.single().text)
+        assertEquals(PttPhase.Result, vm.state.value.phase)
+    }
+
+    @Test fun `first recognized chunk translates before later chunks finish`() = runTest {
+        val secondChunk = CompletableDeferred<Unit>()
+        finishBlock = {
+            segmentEvents.send(io.github.evative7.parley.asr.TranscriptSegment(0, "hello", Lang("en")))
+            secondChunk.await()
+            segmentEvents.send(io.github.evative7.parley.asr.TranscriptSegment(1, "world", Lang("en")))
+            Transcript("hello world", Lang("en"))
+        }
+        translation = { text -> flowOf("[$text]") }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+
+        assertEquals(listOf("hello"), translatedSources)
+        assertEquals("hello", vm.state.value.cards.single().source)
+        assertEquals("[hello]", vm.state.value.cards.single().translations.single().text)
+        assertEquals(PttPhase.Translating, vm.state.value.phase)
+
+        secondChunk.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("hello", "world"), translatedSources)
+        assertEquals("hello world", vm.state.value.cards.single().source)
+        assertEquals("[hello] [world]", vm.state.value.cards.single().translations.single().text)
+        assertEquals(PttPhase.Result, vm.state.value.phase)
+    }
+
+    @Test fun `equivalent late transcript does not translate twice`() = runTest {
+        val late = MutableSharedFlow<AsrAlternative>()
+        nextTranscript = Transcript("明天下午开会", Lang("zh"), late = flow { emit(late.first()) })
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+
+        late.emit(AsrAlternative(AsrService.MockNonStream, "明天 下午 开会。"))
+        runCurrent()
+        assertEquals(listOf("明天下午开会"), translatedSources)
+        assertEquals(0, vm.state.value.cards.single().translations.single().revision)
+    }
+
+    @Test fun `trimmed primary still accepts substantive late correction`() = runTest {
+        val late = MutableSharedFlow<AsrAlternative>()
+        nextTranscript = Transcript("  我去  ", Lang("zh"), late = flow { emit(late.first()) })
+        translation = { if (references.lastOrNull().orEmpty().isEmpty()) flowOf("draft") else flowOf("fixed") }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+        assertEquals("我去", vm.state.value.cards.single().source)
+
+        late.emit(AsrAlternative(AsrService.MockNonStream, "我不去"))
+        runCurrent()
+        val corrected = vm.state.value.cards.single().translations.single()
+        assertEquals("fixed", corrected.text)
+        assertEquals(1, corrected.revision)
+    }
+
+    @Test fun `substantive late transcript before TTFT cancels and restarts once`() = runTest {
+        val late = MutableSharedFlow<AsrAlternative>()
+        nextTranscript = Transcript("我买了一只猫", Lang("zh"), late = flow { emit(late.first()) })
+        var calls = 0
+        translation = { flow {
+            calls++
+            if (calls == 1) awaitCancellation() else emit("corrected")
+        } }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+        assertTrue(vm.state.value.cards.single().translations.single().text.isEmpty())
+
+        late.emit(AsrAlternative(AsrService.MockNonStream, "我买了一支笔"))
+        runCurrent()
+        assertEquals(2, calls)
+        assertEquals("corrected", vm.state.value.cards.single().translations.single().text)
+        assertEquals(PttPhase.Result, vm.state.value.phase)
+    }
+
+    @Test fun `late correction cancels a visible translation still streaming`() = runTest {
+        val late = MutableSharedFlow<AsrAlternative>()
+        nextTranscript = Transcript("转15元", Lang("zh"), late = flow { emit(late.first()) })
+        var calls = 0
+        translation = { flow {
+            calls++
+            if (calls == 1) {
+                emit("draft")
+                awaitCancellation()
+            } else {
+                emit("fixed")
+            }
+        } }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+        assertEquals("draft", vm.state.value.cards.single().translations.single().text)
+        assertEquals(PttPhase.Translating, vm.state.value.phase)
+
+        late.emit(AsrAlternative(AsrService.MockNonStream, "转50元"))
+        runCurrent()
+        val corrected = vm.state.value.cards.single().translations.single()
+        assertEquals("fixed", corrected.text)
+        assertEquals(1, corrected.revision)
+        assertEquals(PttPhase.Result, vm.state.value.phase)
+    }
+
+    @Test fun `substantive late transcript replaces completed translation with one revision`() = runTest {
+        val late = MutableSharedFlow<AsrAlternative>()
+        nextTranscript = Transcript("转15元", Lang("zh"), late = flow { emit(late.first()) })
+        translation = { if (references.lastOrNull().orEmpty().isEmpty()) flowOf("draft") else flowOf("fixed") }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+
+        late.emit(AsrAlternative(AsrService.MockNonStream, "转50元"))
+        runCurrent()
+        val corrected = vm.state.value.cards.single().translations.single()
+        assertEquals("fixed", corrected.text)
+        assertEquals(1, corrected.revision)
+    }
+
+    @Test fun `correction equal to visible translation does not bump revision`() = runTest {
+        val late = MutableSharedFlow<AsrAlternative>()
+        nextTranscript = Transcript("我去", Lang("zh"), late = flow { emit(late.first()) })
+        translation = { flowOf("same") }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        release(vm)
+        runCurrent()
+
+        late.emit(AsrAlternative(AsrService.MockNonStream, "我不去"))
+        runCurrent()
+        val unchanged = vm.state.value.cards.single().translations.single()
+        assertEquals("same", unchanged.text)
+        assertEquals(0, unchanged.revision)
+        assertEquals(2, translatedSources.size)
     }
 
     @Test fun `retry targets selected old card and clears its partial translation`() = runTest {
@@ -349,12 +552,18 @@ class TranslateViewModelTest {
         assertTrue(translatedSources.isEmpty())
     }
 
-    @Test fun `time limit submits even if finger is still held`() = runTest {
+    @Test fun `recording continues beyond sixty seconds until release`() = runTest {
         val vm = vm()
         vm.onPress()
         runCurrent()
-        now = PttStateMachine.MAX_RECORD_MS
+        now = 120_000
         advanceTimeBy(50)
+        runCurrent()
+        assertEquals(PttPhase.Recording, vm.state.value.phase)
+        assertFalse(sessions.single().finished)
+        assertFalse(recorderStopped)
+
+        vm.onRelease()
         runCurrent()
         assertEquals(PttPhase.Result, vm.state.value.phase)
         assertTrue(sessions.single().finished)
@@ -451,7 +660,7 @@ class TranslateViewModelTest {
         assertTrue(vm.state.value.cards.isEmpty())
     }
 
-    @Test fun `late transcripts join the card without reaching the translator, and repeats aren't references`() = runTest {
+    @Test fun `late transcripts trigger correction only for substantive differences`() = runTest {
         val late = kotlinx.coroutines.flow.MutableSharedFlow<AsrAlternative>()
         nextTranscript = Transcript(
             "你好", Lang("zh"),
@@ -467,7 +676,8 @@ class TranslateViewModelTest {
         late.emit(AsrAlternative(AsrService.MockStream, "尼好"))
         runCurrent()
         assertEquals(listOf("你好", "尼好"), vm.state.value.cards.single().alternatives.map { it.text })
-        assertEquals(1, references.size)
+        assertEquals(2, references.size)
+        assertEquals(listOf("尼好"), references.last())
     }
 
     @Test fun `saved cards are restored after cards made while loading and receive fresh ids`() = runTest {

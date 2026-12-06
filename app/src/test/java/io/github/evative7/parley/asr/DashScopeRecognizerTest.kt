@@ -133,13 +133,11 @@ class DashScopeRecognizerTest {
         assertFalse(sawAudio.await(150, TimeUnit.MILLISECONDS))
     }
 
-    @Test fun `buffer growth is bounded while waiting for task-started`() {
+    @Test fun `waiting for task-started accepts more than ten seconds of audio`() {
         server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
         val s = DashScopeSession(client, config()).also { session = it }
-        try {
-            repeat(501) { s.feed(ShortArray(320)) }
-            fail("Expected bounded buffer failure")
-        } catch (e: ServiceException) { assertEquals(ServiceFailure.Network, e.failure) }
+        repeat(800) { s.feed(ShortArray(320)) } // 16 seconds, 512 KB PCM.
+        s.cancel()
     }
 
 
@@ -302,6 +300,30 @@ class DashScopeRecognizerTest {
         assertEquals(0, server.requestCount)
         assertEquals("ok", withTimeout(5000) { buffered.finish() }.text)
         assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `non-stream mode sends more than ten seconds after task started`() = runBlocking {
+        val received = java.util.concurrent.atomic.AtomicInteger()
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                received.addAndGet(bytes.size)
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val header = Json.parseToJsonElement(text).jsonObject["header"]!!.jsonObject
+                val id = header["task_id"]!!.jsonPrimitive.content
+                when (header["action"]!!.jsonPrimitive.content) {
+                    "run-task" -> webSocket.send(packet("task-started", id))
+                    "finish-task" -> {
+                        webSocket.send(packet("result-generated", id, """{"sentence":{"begin_time":0,"end_time":16000,"text":"long ok"}}"""))
+                        webSocket.send(packet("task-finished", id))
+                    }
+                }
+            }
+        }))
+        val buffered = DashScopeBufferedSession(client, config()).also { session = it }
+        repeat(800) { buffered.feed(ShortArray(320) { 7 }) }
+        assertEquals("long ok", withTimeout(5000) { buffered.finish() }.text)
+        assertEquals(512_000, received.get())
     }
 
     @Test fun `non-stream mode takes the spare socket on release, not on press`() = runBlocking {

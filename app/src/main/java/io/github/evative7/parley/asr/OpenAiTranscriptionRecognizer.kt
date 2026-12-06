@@ -1,6 +1,8 @@
 package io.github.evative7.parley.asr
 
-import io.github.evative7.parley.audio.flattenSamples
+import io.github.evative7.parley.audio.PcmBuffer
+import io.github.evative7.parley.audio.SampleRange
+import io.github.evative7.parley.audio.SilenceChunker
 import io.github.evative7.parley.audio.pcm16Wav
 import io.github.evative7.parley.data.ServiceSettingsSource
 import io.github.evative7.parley.debug.AppLog
@@ -10,7 +12,14 @@ import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
 import io.github.evative7.parley.network.httpFailure
 import io.github.evative7.parley.network.networkFailure
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -24,15 +33,20 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class OpenAiTranscriptionRecognizer @Inject constructor(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val settings: ServiceSettingsSource,
 ) : ServiceRecognizer {
-    private val warmer = ConnectionWarmer(client, "OpenAI ASR")
+    private val client = client.newBuilder()
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+    private val warmer = ConnectionWarmer(this.client, "OpenAI ASR")
 
     /** The audio is uploaded after release; have the TLS connection ready by then. */
     override fun prepare(service: AsrService) {
@@ -66,24 +80,61 @@ internal class OpenAiTranscriptionSession(
     private val model: String,
     private val key: String,
     private val languageHint: String?,
-) : RecognitionSession {
+    private val maxChunkSamples: Int = DEFAULT_MAX_CHUNK_SAMPLES,
+    private val maxConcurrentChunks: Int = MAX_CONCURRENT_CHUNKS,
+) : RecognitionSession, SharedAudioSession {
     private val lock = Any()
-    private val frames = mutableListOf<ShortArray>()
-    private var call: Call? = null
+    private val localAudio = PcmBuffer()
+    private var sharedAudio: PcmBuffer? = null
+    private val calls = mutableSetOf<Call>()
     private var closed = false
+    private val segmentChannel = Channel<TranscriptSegment>(Channel.UNLIMITED)
+    private val progressEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
     override val partials = MutableStateFlow("")
+    override val segments = segmentChannel.receiveAsFlow()
+    override val progress = progressEvents
+
+    override fun attach(audio: PcmBuffer) = synchronized(lock) {
+        check(!closed && localAudio.sampleCount == 0)
+        sharedAudio = audio
+    }
 
     override fun feed(pcm: ShortArray) = synchronized(lock) {
         check(!closed) { "Session is no longer recording" }
-        frames += pcm.copyOf()
+        if (sharedAudio == null) localAudio.append(pcm)
     }
 
     override suspend fun finish(): Transcript {
-        val samples = synchronized(lock) {
+        val audio = synchronized(lock) {
             check(!closed)
             closed = true
-            frames.toList().flattenSamples()
+            sharedAudio ?: localAudio
         }
+        val ranges = SilenceChunker.split(audio, maxChunkSamples)
+        val chunked = ranges.size > 1
+        return try {
+            val parts = coroutineScope {
+                val permits = Semaphore(maxConcurrentChunks)
+                val pending = ranges.map { range ->
+                    async { permits.withPermit { recognize(audio, range) } }
+                }
+                buildList {
+                    pending.forEachIndexed { index, result ->
+                        val text = result.await()
+                        add(text)
+                        progressEvents.tryEmit(Unit)
+                        if (chunked) segmentChannel.send(TranscriptSegment(index, text))
+                    }
+                }
+            }
+            Transcript(joinSpeechParts(parts), null)
+        } finally {
+            segmentChannel.close()
+        }
+    }
+
+    private suspend fun recognize(audio: PcmBuffer, range: SampleRange): String {
+        val samples = audio.copyOfRange(range.start, range.end)
         val encodeStart = System.nanoTime()
         val wav = pcm16Wav(samples)
         val uploadStart = System.nanoTime()
@@ -99,8 +150,9 @@ internal class OpenAiTranscriptionSession(
             .build()
         val request = Request.Builder().url(url)
             .header("Authorization", "Bearer $key")
-            .post(body)
+            .post(ProgressRequestBody(body) { progressEvents.tryEmit(Unit) })
             .build()
+        progressEvents.tryEmit(Unit)
         val response = execute(request)
         response.use {
             val httpMs = (System.nanoTime() - uploadStart) / 1_000_000
@@ -113,20 +165,22 @@ internal class OpenAiTranscriptionSession(
                 throw ServiceException(ServiceFailure.Response)
             }
             if (text.isBlank()) throw ServiceException(ServiceFailure.Response)
-            return Transcript(text.trim(), null)
+            return text.trim()
         }
     }
 
     private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->
         val next = client.newCall(request)
-        synchronized(lock) { call = next }
+        synchronized(lock) { calls += next }
         continuation.invokeOnCancellation { next.cancel() }
         next.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
+                synchronized(lock) { calls -= call }
                 if (continuation.isActive) continuation.resumeWithException(networkFailure(e))
             }
 
             override fun onResponse(call: Call, response: Response) {
+                synchronized(lock) { calls -= call }
                 if (continuation.isActive) continuation.resume(response) else response.close()
             }
         })
@@ -135,12 +189,16 @@ internal class OpenAiTranscriptionSession(
     override fun cancel() {
         synchronized(lock) {
             closed = true
-            frames.clear()
-            call?.cancel()
+            localAudio.clear()
+            calls.forEach(Call::cancel)
+            calls.clear()
+            segmentChannel.close()
         }
     }
 
     private companion object {
         const val TAG = "OpenAI-ASR"
+        const val MAX_CONCURRENT_CHUNKS = 3
+        const val DEFAULT_MAX_CHUNK_SAMPLES = (20 * 1024 * 1024 - 44) / 2
     }
 }

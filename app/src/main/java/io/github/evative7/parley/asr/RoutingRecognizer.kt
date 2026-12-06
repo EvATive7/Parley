@@ -2,18 +2,22 @@ package io.github.evative7.parley.asr
 
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.ServiceSettingsSource
+import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.mock.MockRecognizer
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -107,7 +111,7 @@ class RoutingRecognizer internal constructor(
     private companion object {
         const val TAG = "ASR"
 
-        /** How long after the grace period ([ServiceSettings.asrGraceMs]) the other answers are still shown. */
+        /** How long after the grace period ([ServiceSettings.asrGraceMs]) the other answers may still correct the translation. */
         const val LATE_MS = 10_000L
     }
 }
@@ -116,15 +120,19 @@ class RoutingRecognizer internal constructor(
  * Several services hearing the same speech. Audio goes to all of them; the first streaming one shows its words
  * while the user speaks. The first non-empty transcript wins; the others get [graceMs] more to arrive as
  * [Transcript.alternatives], which the translator weighs. Slower ones still arrive, for [lateMs] more, as
- * [Transcript.late]: shown, but too late for the translation. One service failing is not the press failing:
- * only all of them failing is.
+ * [Transcript.late]: shown and considered for a speculative correction. One service failing is not the press
+ * failing: only all of them failing is.
  */
 internal class MultiSession(
     private val sessions: List<Pair<AsrService, RecognitionSession>>,
     private val graceMs: Long,
     private val lateMs: Long,
     context: CoroutineContext,
-) : RecognitionSession {
+) : RecognitionSession, SharedAudioSession {
+    // Guarded by `this`. The first provider to finalize a chunk owns the incremental stream.
+    private var segmentService: AsrService? = null
+    private val completedSegmentServices = mutableSetOf<AsrService>()
+    private val segmentsDone = CompletableDeferred<Unit>()
     // Guarded by `this`. Failed while recording, in the order they failed.
     private val failed = LinkedHashMap<AsrService, Exception>()
 
@@ -134,6 +142,31 @@ internal class MultiSession(
 
     override val partials: Flow<String> =
         sessions.firstOrNull { it.first.streaming }?.second?.partials ?: emptyFlow()
+
+    override val segments: Flow<TranscriptSegment> = channelFlow {
+        launch {
+            segmentsDone.await()
+            close()
+        }
+        for ((service, session) in sessions) launch {
+            try {
+                session.segments.collect { segment ->
+                    if (selectPrimary(service)) send(segment)
+                }
+            } finally {
+                markSegmentsComplete(service)
+            }
+        }
+    }
+
+    override val progress: Flow<Unit> = merge(*sessions.map { it.second.progress }.toTypedArray())
+    override val needsSharedAudio: Boolean = sessions.any { (_, session) ->
+        (session as? SharedAudioSession)?.needsSharedAudio == true
+    }
+
+    override fun attach(audio: PcmBuffer) {
+        sessions.forEach { (_, session) -> (session as? SharedAudioSession)?.attach(audio) }
+    }
 
     override fun feed(pcm: ShortArray) {
         for ((service, session) in sessions) {
@@ -167,8 +200,9 @@ internal class MultiSession(
                 results.send(Triple(service, result, ms))
             }
         }
-        // In order of arrival; the first is the winner.
+        // In order of arrival; the first non-empty segment or final answer owns the primary transcript.
         val heard = LinkedHashMap<AsrService, Transcript>()
+        var primaryAnswered = false
         var answered = false
         var remaining = live.size
         suspend fun receive() {
@@ -177,15 +211,19 @@ internal class MultiSession(
             result.onSuccess {
                 answered = true
                 AppLog.d(TAG) { "${service.id} final: ${it.text.length} chars in $ms ms" }
-                if (it.text.isNotBlank()) heard[service] = it
+                if (it.text.isNotBlank()) {
+                    heard[service] = it
+                    val selected = selectPrimary(service)
+                    primaryAnswered = primaryAnswered || selected
+                }
             }.onFailure {
                 AppLog.w(TAG, it) { "${service.id} failed in $ms ms" }
                 if (error == null) error = it
             }
         }
         try {
-            while (remaining > 0 && heard.isEmpty()) receive()
-            if (heard.isNotEmpty() && remaining > 0) {
+            while (remaining > 0 && !primaryAnswered) receive()
+            if (primaryAnswered && remaining > 0) {
                 withTimeoutOrNull(graceMs) { while (remaining > 0) receive() }
             }
         } catch (e: CancellationException) {
@@ -193,7 +231,8 @@ internal class MultiSession(
             throw e
         }
 
-        val winner = heard.entries.firstOrNull() ?: run {
+        val winner = heard.entries.firstOrNull { it.key == synchronized(this) { segmentService } }
+            ?: heard.entries.firstOrNull() ?: run {
             cancel()
             // Nobody heard anything: an empty answer is no speech; no answer at all is the first failure.
             if (answered) return Transcript("", null)
@@ -225,6 +264,23 @@ internal class MultiSession(
             }
         }
         return winner.value.copy(service = winner.key, alternatives = alternatives, late = late)
+    }
+
+    private fun selectPrimary(service: AsrService): Boolean {
+        val (selected, alreadyComplete) = synchronized(this) {
+            if (segmentService == null) segmentService = service
+            (segmentService == service) to (service in completedSegmentServices)
+        }
+        if (selected && alreadyComplete) segmentsDone.complete(Unit)
+        return selected
+    }
+
+    private fun markSegmentsComplete(service: AsrService) {
+        val selected = synchronized(this) {
+            completedSegmentServices += service
+            segmentService == service
+        }
+        if (selected) segmentsDone.complete(Unit)
     }
 
     override fun cancel() {

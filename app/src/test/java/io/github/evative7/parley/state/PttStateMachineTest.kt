@@ -62,11 +62,6 @@ class PttStateMachineTest {
     }
 
     @Test
-    fun `time limit submits`() {
-        assertEquals(PttEffect.Submit, reduce(PttPhase.Recording, PttEvent.TimeLimit).effects.single())
-    }
-
-    @Test
     fun `abort only matters while recording`() {
         assertEquals(PttPhase.Idle, reduce(PttPhase.Recording, PttEvent.Abort).phase)
         assertEquals(Transition(PttPhase.Translating), reduce(PttPhase.Translating, PttEvent.Abort))

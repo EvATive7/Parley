@@ -2,7 +2,10 @@ package io.github.evative7.parley.asr
 
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -44,8 +47,12 @@ class OpenAiRecognizerTest {
             client, server.url("/v1/audio/transcriptions").toString(),
             "gpt-4o-transcribe", "openai-key", "en-US",
         )
+        val progress = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(2_000) { session.progress.first() }
+        }
         session.feed(shortArrayOf(0x1234, -2))
         assertEquals("Hello world", session.finish().text)
+        progress.await()
         val request = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("Bearer openai-key", request.getHeader("Authorization"))
         val multipart = request.body.readUtf8()
@@ -53,6 +60,21 @@ class OpenAiRecognizerTest {
         assertTrue(multipart.contains("speech.wav"))
         assertTrue(multipart.contains("WAVE"))
         assertTrue(multipart.contains("\r\n\r\nen\r\n"))
+    }
+
+    @Test fun `file transcription chunks over provider limit and emits ordered segments`() = runBlocking {
+        server.enqueue(MockResponse().setBody("{\"text\":\"Hello\"}"))
+        server.enqueue(MockResponse().setBody("{\"text\":\"world\"}"))
+        val session = OpenAiTranscriptionSession(
+            client, server.url("/v1/audio/transcriptions").toString(),
+            "gpt-4o-transcribe", "openai-key", null, maxChunkSamples = 1_000, maxConcurrentChunks = 1,
+        )
+        session.feed(ShortArray(1_800) { if (it in 800 until 1_000) 0 else 100 })
+        val segments = async { session.segments.toList() }
+
+        assertEquals("Hello world", session.finish().text)
+        assertEquals(listOf("Hello", "world"), segments.await().map { it.text })
+        assertEquals(2, server.requestCount)
     }
 
     @Test fun `file transcription maps authentication failure`() = runBlocking {

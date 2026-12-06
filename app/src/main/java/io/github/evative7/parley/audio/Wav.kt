@@ -54,14 +54,3 @@ fun resample16kTo24k(samples: ShortArray): ShortArray {
             .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
     }
 }
-
-internal fun List<ShortArray>.flattenSamples(): ShortArray {
-    val total = sumOf { it.size }
-    return ShortArray(total).also { merged ->
-        var offset = 0
-        forEach { frame ->
-            frame.copyInto(merged, offset)
-            offset += frame.size
-        }
-    }
-}

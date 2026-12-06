@@ -46,8 +46,8 @@ object NetworkModule {
     @Provides @Singleton
     fun client(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         // DashScope tasks do not require client heartbeats. A 5 s ping watchdog can
         // abort an otherwise active speech task when the provider does not send a pong.
         // Recording queues and the caller's finalization deadline bound liveness instead.

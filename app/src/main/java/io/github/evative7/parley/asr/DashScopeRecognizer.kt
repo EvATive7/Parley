@@ -1,5 +1,6 @@
 package io.github.evative7.parley.asr
 
+import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.data.ServiceSettingsSource
 import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.network.ServiceException
@@ -7,7 +8,11 @@ import io.github.evative7.parley.network.ServiceFailure
 import io.github.evative7.parley.network.httpFailure
 import io.github.evative7.parley.network.networkFailure
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -105,32 +110,47 @@ internal class DashScopeBufferedSession(
     private val client: OkHttpClient,
     private val config: DashScopeConfig,
     private val takeSpare: () -> WarmSocket? = { null },
-) : RecognitionSession {
+) : RecognitionSession, SharedAudioSession {
     private val lock = Any()
-    private val frames = mutableListOf<ShortArray>()
+    private val localAudio = PcmBuffer()
+    private var sharedAudio: PcmBuffer? = null
     private var delegate: DashScopeSession? = null
     private var closed = false
     override val partials = MutableStateFlow("")
+    override val progress = flow {
+        var active: DashScopeSession? = null
+        while (active == null) {
+            active = synchronized(lock) { delegate }
+            if (active == null) delay(5)
+        }
+        emitAll(active.progress)
+    }
+
+    override fun attach(audio: PcmBuffer) = synchronized(lock) {
+        check(!closed && localAudio.sampleCount == 0)
+        sharedAudio = audio
+    }
 
     override fun feed(pcm: ShortArray) = synchronized(lock) {
         check(!closed) { "Session is no longer recording" }
-        frames += pcm.copyOf()
+        if (sharedAudio == null) localAudio.append(pcm)
     }
 
     override suspend fun finish(): Transcript {
         val (session, audio) = synchronized(lock) {
             check(!closed)
             closed = true
-            DashScopeSession(client, config, takeSpare(), AppLog.sink("DashScope")).also { delegate = it } to frames.toList()
+            DashScopeSession(client, config, takeSpare(), AppLog.sink("DashScope")).also { delegate = it } to
+                (sharedAudio ?: localAudio)
         }
-        audio.forEach(session::feed)
+        session.feedBuffered(audio)
         return session.finish()
     }
 
     override fun cancel() {
         synchronized(lock) {
             closed = true
-            frames.clear()
+            localAudio.clear()
             delegate?.cancel()
         }
     }
@@ -233,11 +253,12 @@ internal class DashScopeSession(
     private val request = dashScopeRequest(config)
     private val model = DASHSCOPE_MODEL
     private val result = CompletableDeferred<Transcript>()
+    private val startedSignal = CompletableDeferred<Unit>()
+    private val progressEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
     private val sentences = TreeMap<Long, String>()
     private var draftSentence = ""
     private val pending = ArrayDeque<ByteString>()
     private val wireAudio = Buffer()
-    private var pendingBytes = 0
     private var started = false
     private var finishing = false
     private var closed = false
@@ -248,6 +269,7 @@ internal class DashScopeSession(
     private var mayReconnect = false
     private var retired: WebSocket? = null
     override val partials = MutableStateFlow("")
+    override val progress = progressEvents
 
     init {
         // Held so no callback runs before `socket` is assigned; adopt() may call onOpen right here.
@@ -295,13 +317,28 @@ internal class DashScopeSession(
         if (started) {
             queueAudio(frame)
         } else {
-            if (pendingBytes + frame.size > MAX_PENDING_BYTES) {
-                val error = ServiceException(ServiceFailure.Network)
-                fail(error)
-                throw error
-            }
             pending.addLast(frame)
-            pendingBytes += frame.size
+        }
+    }
+
+    /** Waits for task-started, then sends a buffered recording without filling OkHttp's WebSocket queue. */
+    suspend fun feedBuffered(audio: PcmBuffer) {
+        startedSignal.await()
+        var offset = 0
+        while (offset < audio.sampleCount) {
+            while (true) {
+                val queueSize = synchronized(lock) {
+                    failure?.let { throw it }
+                    if (closed) throw ServiceException(ServiceFailure.Network)
+                    socket?.queueSize() ?: throw ServiceException(ServiceFailure.Network)
+                }
+                if (queueSize < MAX_SOCKET_QUEUE_BYTES) break
+                delay(5)
+            }
+            val end = minOf(offset + BUFFERED_FEED_SAMPLES, audio.sampleCount)
+            feed(audio.copyOfRange(offset, end))
+            progressEvents.tryEmit(Unit)
+            offset = end
         }
     }
 
@@ -319,7 +356,6 @@ internal class DashScopeSession(
             synchronized(lock) {
                 closed = true
                 pending.clear()
-                pendingBytes = 0
                 wireAudio.clear()
                 socket?.close(1000, "Finished")
                 // cancel also releases a peer which never acknowledges the close.
@@ -331,8 +367,8 @@ internal class DashScopeSession(
     override fun cancel(): Unit = synchronized(lock) {
         closed = true
         pending.clear()
-        pendingBytes = 0
         wireAudio.clear()
+        startedSignal.cancel()
         result.cancel()
         socket?.cancel()
     }
@@ -353,8 +389,9 @@ internal class DashScopeSession(
                 "task-started" -> {
                     if (started) return@synchronized
                     started = true
+                    startedSignal.complete(Unit)
+                    progressEvents.tryEmit(Unit)
                     while (pending.isNotEmpty()) queueAudio(pending.removeFirst())
-                    pendingBytes = 0
                     if (finishing) { flushAudio(); sendFinish() }
                 }
                 "result-generated" -> {
@@ -373,6 +410,7 @@ internal class DashScopeSession(
                         draftSentence = content
                     }
                     partials.value = sentences.values.joinToString("") + draftSentence
+                    progressEvents.tryEmit(Unit)
                 }
                 "task-finished" -> {
                     if (finishing && draftSentence.isBlank()) {
@@ -450,7 +488,7 @@ internal class DashScopeSession(
 
     private fun sendAudio(frame: ByteString) {
         val ws = socket ?: throw ServiceException(ServiceFailure.Network)
-        if (ws.queueSize() + frame.size > MAX_PENDING_BYTES || !ws.send(frame)) {
+        if (!ws.send(frame)) {
             val error = ServiceException(ServiceFailure.Network)
             fail(error)
             throw error
@@ -473,15 +511,15 @@ internal class DashScopeSession(
         if (closed || failure != null || result.isCompleted) return
         failure = error
         pending.clear()
-        pendingBytes = 0
         wireAudio.clear()
+        startedSignal.completeExceptionally(error)
         result.completeExceptionally(error)
         socket?.cancel()
     }
 
     private companion object {
-        // At most ten seconds of pre-handshake / unsent 16 kHz PCM; never silently drop audio.
-        const val MAX_PENDING_BYTES = 16000 * 2 * 10
+        const val BUFFERED_FEED_SAMPLES = 1600
+        const val MAX_SOCKET_QUEUE_BYTES = 1024L * 1024
         const val WIRE_FRAME_BYTES = 16000L * 2 / 10
     }
 }

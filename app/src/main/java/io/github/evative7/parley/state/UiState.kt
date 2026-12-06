@@ -55,7 +55,9 @@ data class LangPair(val first: Lang, val second: Lang) {
 data class CardTranslation(
     val to: Lang,
     val text: String = "",
-    /** Ephemeral playback state; conversation persistence deliberately ignores it. */
+    /** Incremented only when a completed speculative correction replaces visible text. */
+    val revision: Int = 0,
+    /** Ephemeral UI state; conversation persistence deliberately ignores revision and playback. */
     val playback: PlaybackState? = null,
 )
 

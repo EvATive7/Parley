@@ -16,6 +16,10 @@ import org.junit.Test
 class ServiceSettingsTest {
     private val live = ServiceSettings(dashScopeKey = "test-asr", translationKey = "test-llm")
 
+    @Test fun `speculative ASR is the default`() {
+        assertEquals(0L, ServiceSettings().asrGraceMs)
+    }
+
     @Test fun `only the selected ASR provider credentials are required`() {
         assertFalse(ServiceSettings().isReady)
         assertTrue(live.isReady)

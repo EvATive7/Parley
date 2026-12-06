@@ -4,9 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.evative7.parley.asr.RecognitionSession
+import io.github.evative7.parley.asr.SharedAudioSession
 import io.github.evative7.parley.asr.SpeechRecognizer
 import io.github.evative7.parley.asr.Transcript
+import io.github.evative7.parley.asr.TranscriptDivergence
+import io.github.evative7.parley.asr.TranscriptSegment
+import io.github.evative7.parley.asr.appendSpeechPart
 import io.github.evative7.parley.audio.AudioSource
+import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.audio.VolumeMeter
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.ServiceSettingsSource
@@ -21,11 +26,15 @@ import io.github.evative7.parley.tts.SpeechCache
 import io.github.evative7.parley.tts.SpeechKey
 import io.github.evative7.parley.tts.TextToSpeaker
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +43,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -403,6 +413,9 @@ class TranslateViewModel @Inject constructor(
         }
         AppLog.d(TAG) { "#$id ASR session opened +${sincePress()} ms" }
         session = currentSession
+        val sharedAudio = (currentSession as? SharedAudioSession)
+            ?.takeIf { it.needsSharedAudio }
+            ?.let { consumer -> PcmBuffer().also(consumer::attach) }
         recordJob = viewModelScope.launch {
             launch {
                 var first = true
@@ -416,13 +429,7 @@ class TranslateViewModel @Inject constructor(
             }
             launch {
                 while (true) {
-                    val elapsed = clock.nowMs() - pressedAt
-                    _elapsedMs.value = elapsed
-                    if (elapsed >= PttStateMachine.MAX_RECORD_MS) {
-                        AppLog.i(TAG) { "#$id recording time limit reached" }
-                        dispatch(PttEvent.TimeLimit)
-                        return@launch
-                    }
+                    _elapsedMs.value = clock.nowMs() - pressedAt
                     delay(50)
                 }
             }
@@ -430,6 +437,7 @@ class TranslateViewModel @Inject constructor(
                 recorder.frames().catch { throw MicrophoneFailure(it) }.collect { pcm ->
                     if (frameCount++ == 0) AppLog.d(TAG) { "#$id first mic frame +${sincePress()} ms" }
                     _volume.value = meter.process(pcm)
+                    sharedAudio?.append(pcm)
                     currentSession.feed(pcm)
                 }
                 // A microphone stream ending before release is also a recording failure.
@@ -462,45 +470,90 @@ class TranslateViewModel @Inject constructor(
         pipelineJob = viewModelScope.launch {
             var finished = false
             var finishStart = releasedAt
+            var segmentCount = 0
+            var segmentLang: Lang? = null
+            var segmentTask: Deferred<Exception?>? = null
             val transcript = try {
-                withTimeout(TIMEOUT_MS) {
-                    // Wait for the last feed and AudioRecord release before committing the session.
-                    stopped?.join()
-                    val stopMs = sinceRelease()
-                    finishStart = clock.nowMs()
-                    AppLog.d(TAG) { "#$id mic stopped +$stopMs ms after release" }
-                    currentSession.finish()
-                }.also { finished = true }
+                // Wait for the last feed and AudioRecord release before committing the session.
+                stopped?.join()
+                val stopMs = sinceRelease()
+                finishStart = clock.nowMs()
+                AppLog.d(TAG) { "#$id mic stopped +$stopMs ms after release" }
+                segmentTask = async {
+                    try {
+                        currentSession.segments.collect { segment ->
+                            if (segment.text.isNotBlank()) {
+                                segmentLang = consumeSegment(id, segment, segmentLang)
+                                segmentCount++
+                            }
+                        }
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e
+                    }
+                }
+                awaitWithStallWatchdog(
+                    merge(currentSession.progress, currentSession.partials.drop(1).map { Unit }),
+                    STALL_TIMEOUT_MS,
+                ) { currentSession.finish() }.also { finished = true }
             } catch (e: CancellationException) {
+                segmentTask?.cancel()
                 if (e is TimeoutCancellationException) { fail(id, ErrorKind.Timeout, e); return@launch }
                 throw e
             } catch (e: Exception) {
+                segmentTask?.cancel()
                 fail(id, e.errorKind(), e)
                 return@launch
             } finally {
-                // A finished session may still be hearing from slower services; collecting them ends it.
+                // A finished multi-session may still be hearing from slower services; collecting late ends it.
                 if (!finished) currentSession.cancel()
                 if (session === currentSession) session = null
                 recognizer.prepare()
             }
-            collectLate(id, transcript, currentSession)
+            val segmentError = if (segmentCount == 0) {
+                segmentTask.cancel()
+                null
+            } else {
+                segmentTask.await()
+            }
+            segmentError?.let {
+                fail(id, it.errorKind(), it)
+                return@launch
+            }
+            val primary = transcript.text.trim()
             val finishMs = clock.nowMs() - finishStart
             AppLog.i(TAG) {
-                "#$id final transcript +${sinceRelease()} ms after release (finish=$finishMs ms, ${transcript.text.length} chars)"
+                "#$id final transcript +${sinceRelease()} ms after release (finish=$finishMs ms, ${primary.length} chars)"
             }
-            if (transcript.text.isBlank()) {
+            if (primary.isBlank()) {
                 fail(id, ErrorKind.NoSpeech)
                 return@launch
             }
+            if (segmentCount > 0) {
+                updateCard(id) {
+                    copy(
+                        source = primary,
+                        sourceLang = transcript.lang ?: sourceLang ?: segmentLang,
+                        sourceService = transcript.service,
+                        alternatives = transcript.alternatives,
+                    )
+                }
+                collectLate(id, primary, transcript, currentSession)
+                completeTranslation(id)
+                return@launch
+            }
+
             val detectStart = clock.nowMs()
-            val sourceLang = transcript.lang ?: detect(transcript.text)
+            val sourceLang = transcript.lang ?: detect(primary)
             AppLog.d(TAG) {
                 if (transcript.lang != null) "#$id language ${transcript.lang.tag} from ASR"
                 else "#$id language detected: ${sourceLang?.tag ?: "unknown"} in ${clock.nowMs() - detectStart} ms"
             }
             updateCard(id) {
                 copy(
-                    source = transcript.text,
+                    source = primary,
                     sourceLang = sourceLang,
                     sourceService = transcript.service,
                     alternatives = transcript.alternatives,
@@ -510,20 +563,47 @@ class TranslateViewModel @Inject constructor(
                 )
             }
             dispatch(PttEvent.Recognized)
-            translate(id, transcript.text, sourceLang)
+            collectLate(id, primary, transcript, currentSession)
+            translate(id, primary, sourceLang)
         }
     }
 
+    /** Translates one finalized provider chunk immediately, while later chunks are still being recognized. */
+    private suspend fun consumeSegment(id: Long, segment: TranscriptSegment, knownLang: Lang?): Lang? {
+        val card = _state.value.cards.firstOrNull { it.id == id } ?: return knownLang
+        val sourceLang = knownLang ?: segment.lang ?: detect(segment.text)
+        val first = card.translations.isEmpty()
+        updateCard(id) {
+            copy(
+                source = appendSpeechPart(source, segment.text),
+                sourceLang = sourceLang,
+                translations = translations.ifEmpty { langs.targetsFor(sourceLang).map(::CardTranslation) },
+                stage = CardStage.Translating,
+                canRetry = true,
+            )
+        }
+        if (first) dispatch(PttEvent.Recognized)
+        streamTranslations(id, segment.text, sourceLang, references = emptyList(), append = true)
+        return sourceLang
+    }
+
     /**
-     * Adds what slower services hear to card [id], for reading; the translation has started without them. Not
-     * after the text was edited: they would be alternatives to words nobody said. Ends [session] when done.
+     * Adds a slower service's transcript to the card and starts a correction only for a substantive difference.
+     * Formatting-equivalent alternatives remain visible in the details but consume no translation request.
      */
-    private fun collectLate(id: Long, transcript: Transcript, session: RecognitionSession) {
+    private fun collectLate(id: Long, primary: String, transcript: Transcript, session: RecognitionSession) {
         viewModelScope.launch {
             try {
                 transcript.late.collect { alternative ->
+                    var accepted = false
                     updateCard(id) {
-                        if (source == transcript.text) copy(alternatives = alternatives + alternative) else this
+                        if (source == primary && alternative !in alternatives) {
+                            accepted = true
+                            copy(alternatives = alternatives + alternative)
+                        } else this
+                    }
+                    if (accepted && TranscriptDivergence.isSubstantive(primary, alternative.text)) {
+                        correctTranslation(id, primary)
                     }
                 }
             } finally {
@@ -532,43 +612,63 @@ class TranslateViewModel @Inject constructor(
         }
     }
 
-    /** Translates into each of the card's targets at once; the first failure stops them all. */
-    private suspend fun translate(id: Long, text: String, from: Lang?) {
-        val card = _state.value.cards.firstOrNull { it.id == id } ?: return
-        val targets = card.translations.map { it.to }.ifEmpty { card.langs.targetsFor(from) }
-        // The same words twice tell the translator nothing more.
-        val references = card.alternatives.map { it.text }.filter { it != text }.distinct()
-        val start = clock.nowMs()
-        var totalChunks = 0
-        var totalChars = 0
-        AppLog.i(TAG) {
-            "#$id translate ${from?.tag ?: "auto"} → ${targets.joinToString { it.tag }} (${text.length} chars, " +
-                "${references.size} reference(s))"
+    private suspend fun correctTranslation(id: Long, source: String) {
+        val card = _state.value.cards.firstOrNull { it.id == id && it.source == source } ?: return
+        val references = card.alternatives.map { it.text }.filterNot { TranscriptDivergence.equivalent(it, source) }.distinct()
+        if (references.isEmpty()) return
+
+        val hasVisibleText = card.translations.any { it.text.isNotBlank() }
+        if (!hasVisibleText && card.stage == CardStage.Translating && id == activeId) {
+            AppLog.i(TAG) { "#$id substantive ASR alternative before TTFT; restarting translation" }
+            pipelineJob?.cancel()
+            updateCard(id) { copy(translations = translations.map { it.copy(text = "", playback = null) }) }
+            pipelineJob = viewModelScope.launch { translate(id, source, card.sourceLang, references) }
+            return
         }
-        try {
-            withTimeout(TIMEOUT_MS) {
-                coroutineScope {
-                    for (to in targets) launch {
-                        val targetStart = clock.nowMs()
-                        var targetChunks = 0
-                        var targetChars = 0
-                        translator.translate(text, from, to, references).collect { fragment ->
-                            if (targetChunks++ == 0) {
-                                AppLog.d(TAG) { "#$id [${to.tag}] first translated text +${clock.nowMs() - targetStart} ms" }
-                            }
-                            totalChunks++
-                            targetChars += fragment.length
-                            totalChars += fragment.length
-                            updateCard(id) {
-                                copy(translations = translations.map { if (it.to == to) it.copy(text = it.text + fragment) else it })
-                            }
-                        }
-                        AppLog.d(TAG) {
-                            "#$id [${to.tag}] translated in ${clock.nowMs() - targetStart} ms ($targetChars chars, $targetChunks chunks)"
-                        }
-                    }
-                }
-            }
+
+        AppLog.i(TAG) { "#$id substantive late ASR alternative; translating correction in background" }
+        val corrected = try {
+            collectTranslations(card, source, references)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.w(TAG, e) { "#$id correction failed; keeping visible translation" }
+            return
+        }
+        val current = _state.value.cards.firstOrNull { it.id == id && it.source == source } ?: return
+        if (current.translations.all { corrected[it.to]?.trim() == it.text.trim() }) return
+
+        val replacesActiveStream = current.stage == CardStage.Translating && id == activeId
+        if (replacesActiveStream) pipelineJob?.cancel()
+        stopSpeech(id)
+        cancelGenerating(id)
+        speechCache.removeCard(id)
+        updateCard(id) {
+            copy(
+                translations = translations.map { translation ->
+                    corrected[translation.to]?.trim()?.let { text ->
+                        translation.copy(text = text, revision = translation.revision + 1, playback = null)
+                    } ?: translation
+                },
+                stage = CardStage.Done,
+                canRetry = false,
+            )
+        }
+        if (replacesActiveStream) dispatch(PttEvent.Translated)
+        _state.value.cards.firstOrNull { it.id == id }?.let(::autoGenerate)
+    }
+
+    /** Translates into each of the card's targets at once; the first failure stops them all. */
+    private suspend fun translate(id: Long, text: String, from: Lang?, referenceOverride: List<String>? = null) {
+        val card = _state.value.cards.firstOrNull { it.id == id } ?: return
+        val references = referenceOverride ?: card.alternatives.map { it.text }
+            .filterNot { TranscriptDivergence.equivalent(it, text) }.distinct()
+        val start = clock.nowMs()
+        AppLog.i(TAG) {
+            "#$id translate ${from?.tag ?: "auto"} (${text.length} chars, ${references.size} reference(s))"
+        }
+        val stats = try {
+            streamTranslations(id, text, from, references, append = false)
         } catch (e: CancellationException) {
             if (e is TimeoutCancellationException) { fail(id, ErrorKind.Timeout, e); return }
             throw e
@@ -577,9 +677,104 @@ class TranslateViewModel @Inject constructor(
             return
         }
         AppLog.i(TAG) {
-            "#$id translation done in ${clock.nowMs() - start} ms ($totalChars chars, $totalChunks chunks); " +
+            "#$id translation done in ${clock.nowMs() - start} ms (${stats.chars} chars, ${stats.chunks} chunks); " +
                 "release → done ${sinceRelease()} ms"
         }
+        completeTranslation(id)
+    }
+
+    private suspend fun streamTranslations(
+        id: Long,
+        text: String,
+        from: Lang?,
+        references: List<String>,
+        append: Boolean,
+    ): TranslationStats {
+        val card = _state.value.cards.firstOrNull { it.id == id } ?: return TranslationStats()
+        val targets = card.translations.map { it.to }.ifEmpty { card.langs.targetsFor(from) }
+        return coroutineScope {
+            targets.map { to -> async {
+                val targetStart = clock.nowMs()
+                var targetChunks = 0
+                var targetChars = 0
+                var first = true
+                translator.translate(text, from, to, references).collectWithStallWatchdog { fragment ->
+                    if (targetChunks == 0) {
+                        AppLog.d(TAG) { "#$id [${to.tag}] first translated text +${clock.nowMs() - targetStart} ms" }
+                    }
+                    targetChunks++
+                    targetChars += fragment.length
+                    updateCard(id) {
+                        copy(translations = translations.map { translation ->
+                            if (translation.to != to) translation else {
+                                val next = if (append && first) appendSpeechPart(translation.text, fragment)
+                                else translation.text + fragment
+                                translation.copy(text = next)
+                            }
+                        })
+                    }
+                    first = false
+                }
+                AppLog.d(TAG) {
+                    "#$id [${to.tag}] translated in ${clock.nowMs() - targetStart} ms " +
+                        "($targetChars chars, $targetChunks chunks)"
+                }
+                TranslationStats(targetChars, targetChunks)
+            } }.map { it.await() }.fold(TranslationStats()) { total, target -> total + target }
+        }
+    }
+
+    private suspend fun collectTranslations(
+        card: CardState,
+        text: String,
+        references: List<String>,
+    ): Map<Lang, String> = coroutineScope {
+        card.translations.associate { translation ->
+            translation.to to async {
+                val result = StringBuilder()
+                translator.translate(text, card.sourceLang, translation.to, references)
+                    .collectWithStallWatchdog { result.append(it) }
+                result.toString()
+            }
+        }.mapValues { it.value.await() }
+    }
+
+    /** Collects a streaming response with a fresh stall window after every fragment. */
+    private suspend fun Flow<String>.collectWithStallWatchdog(action: (String) -> Unit) = coroutineScope {
+        val events = Channel<StreamEvent>(Channel.UNLIMITED)
+        val producer = launch {
+            try {
+                collect { events.send(StreamEvent.Fragment(it)) }
+                events.send(StreamEvent.Done)
+            } catch (e: Throwable) {
+                events.trySend(StreamEvent.Failure(e))
+            }
+        }
+        try {
+            while (true) {
+                when (val event = withTimeout(STALL_TIMEOUT_MS) { events.receive() }) {
+                    is StreamEvent.Fragment -> action(event.text)
+                    StreamEvent.Done -> return@coroutineScope
+                    is StreamEvent.Failure -> throw event.error
+                }
+            }
+        } finally {
+            producer.cancel()
+            events.close()
+        }
+    }
+
+    private data class TranslationStats(val chars: Int = 0, val chunks: Int = 0) {
+        operator fun plus(other: TranslationStats) = TranslationStats(chars + other.chars, chunks + other.chunks)
+    }
+
+    private sealed interface StreamEvent {
+        data class Fragment(val text: String) : StreamEvent
+        data object Done : StreamEvent
+        data class Failure(val error: Throwable) : StreamEvent
+    }
+
+    private fun completeTranslation(id: Long) {
         updateCard(id) {
             copy(
                 translations = translations.map { it.copy(text = it.text.trim()) },
@@ -648,7 +843,7 @@ class TranslateViewModel @Inject constructor(
 
     private companion object {
         const val TAG = "Flow"
-        const val TIMEOUT_MS = 10_000L
+        const val STALL_TIMEOUT_MS = 20_000L
         val BUSY_PHASES = setOf(PttPhase.Recording, PttPhase.CancelArmed, PttPhase.Recognizing, PttPhase.Translating)
     }
 }

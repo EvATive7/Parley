@@ -1,5 +1,6 @@
 package io.github.evative7.parley.asr
 
+import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.model.Lang
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -40,12 +41,29 @@ interface RecognitionSession {
     /** Running transcript of what has been heard so far. Empty for whole-file services. */
     val partials: Flow<String>
 
+    /** Completed provider-sized chunks, in speech order. Empty when the provider uses one request. */
+    val segments: Flow<TranscriptSegment> get() = emptyFlow()
+
+    /** Provider activity that proves a long-running request is alive, without necessarily yielding text. */
+    val progress: Flow<Unit> get() = emptyFlow()
+
     /** Ends the audio and returns the final transcript. Whole-file services upload here. */
     suspend fun finish(): Transcript
 
     /** Drops the session without sending anything further. */
     fun cancel()
 }
+
+/** A whole-file session that can read the app's one shared recording instead of retaining every frame. */
+interface SharedAudioSession {
+    /** False when a composite session currently contains streaming recognizers only. */
+    val needsSharedAudio: Boolean get() = true
+
+    fun attach(audio: PcmBuffer)
+}
+
+/** One finalized chunk from a provider whose upload limit required silence-aware splitting. */
+data class TranscriptSegment(val index: Int, val text: String, val lang: Lang? = null)
 
 data class Transcript(
     val text: String,

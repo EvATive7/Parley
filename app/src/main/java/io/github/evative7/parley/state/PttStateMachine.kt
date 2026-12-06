@@ -13,9 +13,6 @@ sealed interface PttEvent {
     /** Finger lifted after [heldMs]. */
     data class Release(val heldMs: Long) : PttEvent
 
-    /** Recording hit the 60 s limit. */
-    data object TimeLimit : PttEvent
-
     /** Gesture cancelled, app went to background, or a call came in. */
     data object Abort : PttEvent
 
@@ -49,7 +46,6 @@ data class Transition(val phase: PttPhase, val effects: List<PttEffect> = emptyL
 /** Pure reducer for the push-to-talk flow; side effects are returned, not performed. */
 object PttStateMachine {
     const val MIN_HOLD_MS = 500L
-    const val MAX_RECORD_MS = 60_000L
 
     fun reduce(phase: PttPhase, event: PttEvent): Transition {
         val stay = Transition(phase)
@@ -72,12 +68,6 @@ object PttStateMachine {
                 PttPhase.Recording ->
                     if (event.heldMs < MIN_HOLD_MS) discard(PttEffect.Discard.Reason.TooShort)
                     else Transition(PttPhase.Recognizing, listOf(PttEffect.Submit))
-                PttPhase.CancelArmed -> discard(PttEffect.Discard.Reason.Cancelled)
-                else -> stay
-            }
-
-            PttEvent.TimeLimit -> when (phase) {
-                PttPhase.Recording -> Transition(PttPhase.Recognizing, listOf(PttEffect.Submit))
                 PttPhase.CancelArmed -> discard(PttEffect.Discard.Reason.Cancelled)
                 else -> stay
             }

@@ -2,6 +2,10 @@ package io.github.evative7.parley.asr
 
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -101,12 +105,34 @@ class VolcengineRecognizerTest {
             server.url("/submit").toString(), server.url("/query").toString(), server.url("/flash").toString(),
         )
         val session = VolcengineAucSession(client, endpoints, VolcAucMode.Turbo, "app", "token", 0, 2)
+        val progress = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(2_000) { session.progress.first() }
+        }
         session.feed(shortArrayOf(1, 2))
         assertEquals("你好", session.finish().text)
+        progress.await()
         val request = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("/flash", request.path)
         assertEquals("volc.bigasr.auc_turbo", request.getHeader("X-Api-Resource-Id"))
         assertTrue(request.body.readUtf8().contains("\"model_name\":\"bigmodel\""))
+    }
+
+    @Test fun `turbo chunks over provider limit and emits ordered segments`() = runBlocking {
+        server.enqueue(volcResponse("20000000", """{"result":{"text":"你"}}"""))
+        server.enqueue(volcResponse("20000000", """{"result":{"text":"好"}}"""))
+        val endpoints = VolcAucEndpoints(
+            server.url("/submit").toString(), server.url("/query").toString(), server.url("/flash").toString(),
+        )
+        val session = VolcengineAucSession(
+            client, endpoints, VolcAucMode.Turbo, "app", "token", 0, 2,
+            maxChunkSamples = 1_000, maxConcurrentChunks = 1,
+        )
+        session.feed(ShortArray(1_800) { if (it in 800 until 1_000) 0 else 100 })
+        val segments = async { session.segments.toList() }
+
+        assertEquals("你好", session.finish().text)
+        assertEquals(listOf("你", "好"), segments.await().map { it.text })
+        assertEquals(2, server.requestCount)
     }
 
     @Test fun `standard submit polls until complete with one request ID`() = runBlocking {

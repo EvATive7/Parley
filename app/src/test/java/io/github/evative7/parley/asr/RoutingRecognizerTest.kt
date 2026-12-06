@@ -6,7 +6,10 @@ import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
@@ -19,6 +22,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RoutingRecognizerTest {
     private var current = ServiceSettings(
         dashScopeKey = "dash", openAiKey = "openai", translationKey = "llm", asrGraceMs = GRACE_MS,
@@ -83,6 +87,46 @@ class RoutingRecognizerTest {
         assertTrue(dash.session(AsrService.FunAsrRealtimeStream).cancelled)
     }
 
+    @Test fun `zero grace returns the first transcript immediately and closes its completed segment flow`() = runTest {
+        current = current.copy(asrGraceMs = 0)
+        select(AsrService.FunAsrRealtimeStream, AsrService.Gpt4oTranscribeNonStream)
+        val session = router.open(null)
+        dash.session(AsrService.FunAsrRealtimeStream).segmentEvents.close()
+        val segments = async { session.segments.toList() }
+        val result = async { session.finish() }
+        runCurrent()
+        dash.session(AsrService.FunAsrRealtimeStream).result.complete(Transcript("fast", null))
+        runCurrent()
+
+        val transcript = result.await()
+        assertTrue(segments.await().isEmpty())
+        assertEquals("fast", transcript.text)
+        assertTrue(transcript.alternatives.isEmpty())
+        val late = async { transcript.late.toList() }
+        runCurrent()
+        openAi.session(AsrService.Gpt4oTranscribeNonStream).result.complete(Transcript("slow", null))
+        assertEquals(listOf(AsrAlternative(AsrService.Gpt4oTranscribeNonStream, "slow")), late.await())
+    }
+
+    @Test fun `first incremental provider owns final source while another final arrives`() = runTest {
+        select(AsrService.FunAsrRealtimeStream, AsrService.Gpt4oTranscribeNonStream)
+        val session = router.open(null)
+        val segments = async { session.segments.toList() }
+        val result = async { session.finish() }
+        runCurrent()
+
+        openAi.session(AsrService.Gpt4oTranscribeNonStream).segmentEvents.send(TranscriptSegment(0, "hello"))
+        runCurrent()
+        dash.session(AsrService.FunAsrRealtimeStream).result.complete(Transcript("yellow", null))
+        runCurrent()
+        assertFalse(result.isCompleted)
+
+        openAi.session(AsrService.Gpt4oTranscribeNonStream).result.complete(Transcript("hello world", null))
+        openAi.session(AsrService.Gpt4oTranscribeNonStream).segmentEvents.close()
+        assertEquals("hello world", result.await().text)
+        assertEquals(listOf("hello"), segments.await().map { it.text })
+    }
+
     @Test fun `identical transcripts are still listed, each under its service`() = runTest {
         select(AsrService.FunAsrRealtimeStream, AsrService.Gpt4oTranscribeNonStream)
         val session = router.open(null)
@@ -140,13 +184,18 @@ class RoutingRecognizerTest {
         var cancelled = false
         var feedError: Exception? = null
         val result = CompletableDeferred<Transcript>()
+        val segmentEvents = Channel<TranscriptSegment>(Channel.UNLIMITED)
+        override val segments = segmentEvents.receiveAsFlow()
         override val partials = MutableStateFlow("")
         override fun feed(pcm: ShortArray) {
             feedError?.let { throw it }
             fed++
         }
         override suspend fun finish() = result.await()
-        override fun cancel() { cancelled = true }
+        override fun cancel() {
+            cancelled = true
+            segmentEvents.close()
+        }
     }
 
     private class FakeRecognizer : ServiceRecognizer {

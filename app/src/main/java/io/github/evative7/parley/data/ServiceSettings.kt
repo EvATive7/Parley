@@ -165,7 +165,7 @@ data class ServiceSettings(
     override fun toString() = "ServiceSettings(asrServices=${asrServices.joinToString { it.id }}, dashScopeRegion=$dashScopeRegion, credentials=<redacted>)"
 
     companion object {
-        const val DEFAULT_ASR_GRACE_MS = 1_500L
+        const val DEFAULT_ASR_GRACE_MS = 0L
         const val MAX_ASR_GRACE_MS = 5_000L
 
         internal fun secureUrl(value: String): Boolean {
