@@ -3,6 +3,7 @@ package io.github.evative7.parley.asr
 import io.github.evative7.parley.audio.flattenSamples
 import io.github.evative7.parley.audio.pcm16Wav
 import io.github.evative7.parley.data.ServiceSettingsSource
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.network.ConnectionWarmer
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
@@ -107,6 +108,7 @@ internal class VolcengineAucSession(
             closed = true
             frames.toList().flattenSamples()
         }
+        val startNs = System.nanoTime()
         val wav = pcm16Wav(samples)
         val body = buildJsonObject {
             put("user", buildJsonObject { put("uid", UUID.randomUUID().toString()) })
@@ -121,19 +123,33 @@ internal class VolcengineAucSession(
                 put("enable_ddc", true)
             })
         }
+        val requestStartNs = System.nanoTime()
+        val wavMs = (requestStartNs - startNs) / 1_000_000
         val response = when (mode) {
-            VolcAucMode.Turbo -> post(endpoints.turbo, body, UUID.randomUUID().toString()).requireComplete()
+            VolcAucMode.Turbo -> {
+                val res = post(endpoints.turbo, body, UUID.randomUUID().toString()).requireComplete()
+                AppLog.d(TAG) {
+                    "turbo audio=${wav.size} B (${samples.size / 16} ms, encode=$wavMs ms) total=${(System.nanoTime() - startNs) / 1_000_000} ms"
+                }
+                res
+            }
             VolcAucMode.Standard -> {
                 val requestId = UUID.randomUUID().toString()
                 post(endpoints.submit, body, requestId).requireComplete()
+                val submitMs = (System.nanoTime() - requestStartNs) / 1_000_000
+                var polls = 0
                 var final: VolcResponse? = null
                 for (attempt in 0 until maxPolls) {
+                    polls++
                     val queried = post(endpoints.query, buildJsonObject {}, requestId)
                     when (queried.statusCode) {
                         "20000000" -> { final = queried; break }
                         "20000001", "20000002" -> if (attempt < maxPolls - 1) delay(pollIntervalMs)
                         else -> throw ServiceException(ServiceFailure.Response)
                     }
+                }
+                AppLog.d(TAG) {
+                    "standard audio=${wav.size} B (${samples.size / 16} ms, encode=$wavMs ms) submit=$submitMs ms polls=$polls total=${(System.nanoTime() - startNs) / 1_000_000} ms"
                 }
                 final ?: throw ServiceException(ServiceFailure.Timeout)
             }
@@ -206,4 +222,8 @@ internal class VolcengineAucSession(
     }
 
     private data class VolcResponse(val statusCode: String, val body: JsonObject)
+
+    private companion object {
+        const val TAG = "Volc-AUC"
+    }
 }

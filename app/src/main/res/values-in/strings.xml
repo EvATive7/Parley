@@ -88,15 +88,6 @@
     <string name="settings_show_key">Tampilkan kunci</string>
     <string name="settings_hide_key">Sembunyikan kunci</string>
     <string name="settings_unsaved">Perubahan belum disimpan</string>
-
-    <string name="settings_debug_mode">Mode debug</string>
-    <string name="settings_debug_mode_body">Menampilkan log penting aplikasi dalam jendela mengambang di dalam aplikasi.</string>
-    <string name="debug_log_title">Log</string>
-    <string name="debug_log_empty">Belum ada peristiwa</string>
-    <string name="debug_log_copy">Salin log</string>
-    <string name="debug_log_clear">Hapus log</string>
-    <string name="debug_log_collapse">Minimalkan log</string>
-    <string name="debug_log_expand">Tampilkan log</string>
     <string name="settings_revert">Urungkan</string>
     <string name="settings_discard_title">Buang perubahan?</string>
     <string name="settings_discard_body">Perubahan yang Anda buat di halaman ini akan hilang.</string>
@@ -230,4 +221,9 @@
     <string name="delete_card_body">Kartu ini akan dihapus dari perangkat ini. Tindakan ini tidak dapat dibatalkan.</string>
     <string name="face_speaker_self">"Saya: "</string>
     <string name="face_speaker_other">"Lawan bicara: "</string>
+    <string name="settings_export_logs">Log diagnostik</string>
+    <string name="settings_export_logs_body">Ekspor log lokal terbaru untuk pemecahan masalah</string>
+    <string name="settings_logs_exported">Log diekspor</string>
+    <string name="settings_logs_empty">Belum ada log yang tercatat</string>
+    <string name="settings_logs_failed">Gagal mengekspor log</string>
 </resources>

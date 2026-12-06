@@ -1,7 +1,7 @@
 package io.github.evative7.parley.mock
 
 import io.github.evative7.parley.data.ServiceSettingsSource
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.model.Lang
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
@@ -23,7 +23,7 @@ class MockTranslator @Inject constructor(private val settings: ServiceSettingsSo
         val preset = settings.current?.selectedTranslation
         val speed = preset?.mockSpeed ?: MockSpeed.Normal
         val fault = preset?.mockFault ?: MockTranslationFault.None
-        DebugLog.log(TAG) {
+        AppLog.d(TAG) {
             "translate ${from?.tag ?: "auto"} → ${to.tag}, ${references.size} reference(s), speed=$speed, fault=$fault"
         }
         delay(speed.firstTokenMs)

@@ -88,15 +88,6 @@
     <string name="settings_show_key">Mostra chiave</string>
     <string name="settings_hide_key">Nascondi chiave</string>
     <string name="settings_unsaved">Modifiche non salvate</string>
-
-    <string name="settings_debug_mode">Modalità debug</string>
-    <string name="settings_debug_mode_body">Mostra i principali log dell\'app in una finestra mobile interna.</string>
-    <string name="debug_log_title">Log</string>
-    <string name="debug_log_empty">Nessun evento</string>
-    <string name="debug_log_copy">Copia log</string>
-    <string name="debug_log_clear">Cancella log</string>
-    <string name="debug_log_collapse">Riduci log</string>
-    <string name="debug_log_expand">Mostra log</string>
     <string name="settings_revert">Annulla</string>
     <string name="settings_discard_title">Ignorare le modifiche?</string>
     <string name="settings_discard_body">Le modifiche apportate in questa pagina andranno perse.</string>
@@ -233,4 +224,9 @@
     <string name="delete_card_body">Questa scheda verrà rimossa da questo dispositivo. L\'operazione non può essere annullata.</string>
     <string name="face_speaker_self">"Io: "</string>
     <string name="face_speaker_other">"Altro: "</string>
+    <string name="settings_export_logs">Log di diagnostica</string>
+    <string name="settings_export_logs_body">Esporta i log locali recenti per la risoluzione dei problemi</string>
+    <string name="settings_logs_exported">Log esportati</string>
+    <string name="settings_logs_empty">Nessun log registrato</string>
+    <string name="settings_logs_failed">Impossibile esportare i log</string>
 </resources>

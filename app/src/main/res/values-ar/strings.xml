@@ -88,15 +88,6 @@
     <string name="settings_show_key">إظهار المفتاح</string>
     <string name="settings_hide_key">إخفاء المفتاح</string>
     <string name="settings_unsaved">تغييرات غير محفوظة</string>
-
-    <string name="settings_debug_mode">وضع تصحيح الأخطاء</string>
-    <string name="settings_debug_mode_body">يعرض سجلات التطبيق المهمة في نافذة عائمة داخل التطبيق.</string>
-    <string name="debug_log_title">السجل</string>
-    <string name="debug_log_empty">لا توجد أحداث بعد</string>
-    <string name="debug_log_copy">نسخ السجل</string>
-    <string name="debug_log_clear">مسح السجل</string>
-    <string name="debug_log_collapse">تصغير السجل</string>
-    <string name="debug_log_expand">إظهار السجل</string>
     <string name="settings_revert">تراجع</string>
     <string name="settings_discard_title">تجاهل التغييرات؟</string>
     <string name="settings_discard_body">ستُفقد التغييرات التي أجريتها في هذه الصفحة.</string>
@@ -240,4 +231,9 @@
     <string name="delete_card_body">ستُحذف هذه البطاقة من هذا الجهاز. لا يمكن التراجع عن ذلك.</string>
     <string name="face_speaker_self">"أنا: "</string>
     <string name="face_speaker_other">"الطرف الآخر: "</string>
+    <string name="settings_export_logs">سجلات التشخيص</string>
+    <string name="settings_export_logs_body">تصدير السجلات المحلية الأخيرة لاستكشاف الأخطاء</string>
+    <string name="settings_logs_exported">تم تصدير السجلات</string>
+    <string name="settings_logs_empty">لا توجد سجلات بعد</string>
+    <string name="settings_logs_failed">تعذّر تصدير السجلات</string>
 </resources>

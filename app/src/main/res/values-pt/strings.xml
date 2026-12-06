@@ -88,15 +88,6 @@
     <string name="settings_show_key">Mostrar chave</string>
     <string name="settings_hide_key">Ocultar chave</string>
     <string name="settings_unsaved">Alterações não salvas</string>
-
-    <string name="settings_debug_mode">Modo de depuração</string>
-    <string name="settings_debug_mode_body">Mostra os principais registros do aplicativo em uma janela flutuante.</string>
-    <string name="debug_log_title">Registro</string>
-    <string name="debug_log_empty">Nenhum evento</string>
-    <string name="debug_log_copy">Copiar registro</string>
-    <string name="debug_log_clear">Limpar registro</string>
-    <string name="debug_log_collapse">Minimizar registro</string>
-    <string name="debug_log_expand">Mostrar registro</string>
     <string name="settings_revert">Desfazer</string>
     <string name="settings_discard_title">Descartar alterações?</string>
     <string name="settings_discard_body">As alterações feitas nesta página serão perdidas.</string>
@@ -233,4 +224,9 @@
     <string name="delete_card_body">Este cartão será removido deste dispositivo. Não é possível desfazer.</string>
     <string name="face_speaker_self">"Eu: "</string>
     <string name="face_speaker_other">"Outro: "</string>
+    <string name="settings_export_logs">Registros de diagnóstico</string>
+    <string name="settings_export_logs_body">Exportar registros locais recentes para análise</string>
+    <string name="settings_logs_exported">Registros exportados</string>
+    <string name="settings_logs_empty">Nenhum registro gravado ainda</string>
+    <string name="settings_logs_failed">Não foi possível exportar os registros</string>
 </resources>

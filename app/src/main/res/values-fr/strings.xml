@@ -88,15 +88,6 @@
     <string name="settings_show_key">Afficher la clé</string>
     <string name="settings_hide_key">Masquer la clé</string>
     <string name="settings_unsaved">Modifications non enregistrées</string>
-
-    <string name="settings_debug_mode">Mode débogage</string>
-    <string name="settings_debug_mode_body">Affiche les principaux journaux de l\'application dans une fenêtre flottante intégrée.</string>
-    <string name="debug_log_title">Journal</string>
-    <string name="debug_log_empty">Aucun événement pour le moment</string>
-    <string name="debug_log_copy">Copier le journal</string>
-    <string name="debug_log_clear">Effacer le journal</string>
-    <string name="debug_log_collapse">Réduire le journal</string>
-    <string name="debug_log_expand">Afficher le journal</string>
     <string name="settings_revert">Annuler</string>
     <string name="settings_discard_title">Ignorer les modifications ?</string>
     <string name="settings_discard_body">Les modifications apportées sur cette page seront perdues.</string>
@@ -234,4 +225,9 @@
     <string name="delete_card_body">Cette carte sera supprimée de cet appareil. Cette action est irréversible.</string>
     <string name="face_speaker_self">"Moi : "</string>
     <string name="face_speaker_other">"Autre : "</string>
+    <string name="settings_export_logs">Journaux de diagnostic</string>
+    <string name="settings_export_logs_body">Exporter les journaux locaux récents pour le diagnostic</string>
+    <string name="settings_logs_exported">Journaux exportés</string>
+    <string name="settings_logs_empty">Aucun journal enregistré</string>
+    <string name="settings_logs_failed">Impossible d’exporter les journaux</string>
 </resources>

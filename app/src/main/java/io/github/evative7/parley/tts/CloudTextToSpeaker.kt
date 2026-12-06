@@ -1,6 +1,6 @@
 package io.github.evative7.parley.tts
 
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.model.Lang
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +23,7 @@ class CloudTextToSpeaker(
         val pcm = ByteArrayOutputStream()
         try {
             val audio = if (cached != null) {
+                AppLog.d(TAG) { "#${key.cardId} [${lang.tag}] TTS cache hit (${cached.size} B)" }
                 flowOf(cached)
             } else {
                 val session = synthesizer.open(lang, key.voice)
@@ -35,17 +36,23 @@ class CloudTextToSpeaker(
                 if (first) {
                     first = false
                     val firstMs = (System.nanoTime() - started) / 1_000_000
-                    DebugLog.log(TAG) { "#${key.cardId} TTS ${text.length} chars; first audio ${firstMs} ms" }
+                    AppLog.d(TAG) {
+                        "#${key.cardId} [${lang.tag}] TTS ${text.length} chars; first audio ${firstMs} ms (cached=${cached != null})"
+                    }
                     send(PlaybackState.Playing)
                 }
             }
             // A clip cut short is not kept, or a replay would stop at the same place.
             if (cached == null && whole) cache.put(key, pcm.toByteArray())
+            if (cached == null) {
+                val totalMs = (System.nanoTime() - started) / 1_000_000
+                AppLog.d(TAG) { "#${key.cardId} [${lang.tag}] TTS total ${totalMs} ms (${pcm.size()} B, completed=$whole)" }
+            }
             send(PlaybackState.Done)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            DebugLog.log(TAG) { "#${key.cardId} TTS failed (${e.javaClass.simpleName}: ${e.message})" }
+            AppLog.e(TAG, e) { "#${key.cardId} [${lang.tag}] TTS failed" }
             send(PlaybackState.Failed(e.message))
         }
     }
@@ -61,12 +68,12 @@ class CloudTextToSpeaker(
             session.audio.collect(pcm::write)
             cache.put(key, pcm.toByteArray())
             val ms = (System.nanoTime() - started) / 1_000_000
-            DebugLog.log(TAG) { "#${key.cardId} TTS ${text.length} chars generated ahead in ${ms} ms" }
+            AppLog.d(TAG) { "#${key.cardId} [${lang.tag}] TTS ${text.length} chars generated ahead in ${ms} ms (${pcm.size()} B)" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // A tap synthesizes again and reports the failure where it can be seen.
-            DebugLog.log(TAG) { "#${key.cardId} TTS generation failed (${e.javaClass.simpleName}: ${e.message})" }
+            AppLog.w(TAG, e) { "#${key.cardId} [${lang.tag}] TTS generation failed" }
         }
     }
 

@@ -88,15 +88,6 @@
     <string name="settings_show_key">แสดงคีย์</string>
     <string name="settings_hide_key">ซ่อนคีย์</string>
     <string name="settings_unsaved">การเปลี่ยนแปลงที่ยังไม่ได้บันทึก</string>
-
-    <string name="settings_debug_mode">โหมดแก้ไขข้อบกพร่อง</string>
-    <string name="settings_debug_mode_body">แสดงบันทึกสำคัญของแอปในหน้าต่างลอยภายในแอป</string>
-    <string name="debug_log_title">บันทึก</string>
-    <string name="debug_log_empty">ยังไม่มีกิจกรรม</string>
-    <string name="debug_log_copy">คัดลอกบันทึก</string>
-    <string name="debug_log_clear">ล้างบันทึก</string>
-    <string name="debug_log_collapse">ย่อบันทึก</string>
-    <string name="debug_log_expand">แสดงบันทึก</string>
     <string name="settings_revert">เลิกทำ</string>
     <string name="settings_discard_title">ละทิ้งการเปลี่ยนแปลงไหม</string>
     <string name="settings_discard_body">การเปลี่ยนแปลงที่ทำในหน้านี้จะสูญหาย</string>
@@ -230,4 +221,9 @@
     <string name="delete_card_body">การ์ดนี้จะถูกลบออกจากอุปกรณ์นี้ ไม่สามารถย้อนกลับได้</string>
     <string name="face_speaker_self">"ฉัน: "</string>
     <string name="face_speaker_other">"อีกฝ่าย: "</string>
+    <string name="settings_export_logs">บันทึกการวินิจฉัย</string>
+    <string name="settings_export_logs_body">ส่งออกบันทึกล่าสุดในเครื่องเพื่อตรวจสอบปัญหา</string>
+    <string name="settings_logs_exported">ส่งออกบันทึกแล้ว</string>
+    <string name="settings_logs_empty">ยังไม่มีบันทึกที่เก็บไว้</string>
+    <string name="settings_logs_failed">ไม่สามารถส่งออกบันทึกได้</string>
 </resources>

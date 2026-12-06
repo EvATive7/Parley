@@ -1,6 +1,6 @@
 package io.github.evative7.parley.network
 
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -28,14 +28,14 @@ class ConnectionWarmer(private val client: OkHttpClient, private val tag: String
         }
         warmedUrl = url
         warmedAt = now
-        DebugLog.log(tag) { "warming connection to ${request.url.host}" }
+        AppLog.d(tag) { "warming connection to ${request.url.host}" }
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                DebugLog.log(tag) { "warm-up failed after ${(System.nanoTime() - now) / 1_000_000} ms: ${e.javaClass.simpleName}" }
+                AppLog.w(tag, e) { "warm-up failed after ${(System.nanoTime() - now) / 1_000_000} ms" }
             }
 
             override fun onResponse(call: Call, response: Response) {
-                DebugLog.log(tag) { "connection warm in ${(System.nanoTime() - now) / 1_000_000} ms" }
+                AppLog.d(tag) { "connection warm in ${(System.nanoTime() - now) / 1_000_000} ms" }
                 response.close()
             }
         })

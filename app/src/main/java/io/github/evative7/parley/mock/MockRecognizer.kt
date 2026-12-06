@@ -6,7 +6,7 @@ import io.github.evative7.parley.asr.ServiceRecognizer
 import io.github.evative7.parley.asr.Transcript
 import io.github.evative7.parley.data.LanguageRepository
 import io.github.evative7.parley.data.ServiceSettingsSource
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.model.Lang
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
@@ -50,7 +50,7 @@ class MockRecognizer @Inject constructor(
         val speaker = if (n % 2 == 0) langs.first else langs.second
         val phrase = MockPhrases.get(n / 2, speaker)
         val text = if (service.streaming) phrase else phrase.trimEnd { !it.isLetterOrDigit() }
-        DebugLog.log(TAG) { "open ${service.id}: will hear ${speaker.tag}, speed=$speed, fault=$fault" }
+        AppLog.d(TAG) { "open ${service.id}: will hear ${speaker.tag}, speed=$speed, fault=$fault" }
         return Session(text, speaker, service.streaming)
     }
 

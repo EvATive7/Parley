@@ -3,6 +3,7 @@ package io.github.evative7.parley.asr
 import io.github.evative7.parley.audio.flattenSamples
 import io.github.evative7.parley.audio.pcm16Wav
 import io.github.evative7.parley.data.ServiceSettingsSource
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.model.Lang
 import io.github.evative7.parley.network.ConnectionWarmer
 import io.github.evative7.parley.network.ServiceException
@@ -83,7 +84,12 @@ internal class OpenAiTranscriptionSession(
             closed = true
             frames.toList().flattenSamples()
         }
+        val encodeStart = System.nanoTime()
         val wav = pcm16Wav(samples)
+        val uploadStart = System.nanoTime()
+        AppLog.d(TAG) {
+            "upload ${wav.size} B (${samples.size / 16} ms audio, wav=${(uploadStart - encodeStart) / 1_000_000} ms) model=$model"
+        }
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("model", model)
             .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType()))
@@ -97,6 +103,8 @@ internal class OpenAiTranscriptionSession(
             .build()
         val response = execute(request)
         response.use {
+            val httpMs = (System.nanoTime() - uploadStart) / 1_000_000
+            AppLog.d(TAG) { "HTTP ${it.code} in $httpMs ms" }
             if (!it.isSuccessful) throw httpFailure(it.code)
             val raw = it.body?.string().orEmpty()
             val text = try {
@@ -130,5 +138,9 @@ internal class OpenAiTranscriptionSession(
             frames.clear()
             call?.cancel()
         }
+    }
+
+    private companion object {
+        const val TAG = "OpenAI-ASR"
     }
 }

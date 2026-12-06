@@ -2,7 +2,7 @@ package io.github.evative7.parley.asr
 
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.ServiceSettingsSource
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.mock.MockRecognizer
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
@@ -64,13 +64,13 @@ class RoutingRecognizer internal constructor(
         synchronized(this) {
             val services = selected
             if (services == null) {
-                DebugLog.log(TAG) { "prepare skipped: settings not ready" }
+                AppLog.d(TAG) { "prepare skipped: settings not ready" }
                 adopt(emptyList())
                 return
             }
             adopt(services)
             for (service in services) {
-                DebugLog.log(TAG) { "prepare ${service.id}" }
+                AppLog.d(TAG) { "prepare ${service.id}" }
                 resolver(service).prepare(service)
             }
         }
@@ -86,9 +86,9 @@ class RoutingRecognizer internal constructor(
         for (service in services) {
             try {
                 sessions += service to resolver(service).open(service, lang)
-                DebugLog.log(TAG) { "open ${service.id}" }
+                AppLog.d(TAG) { "open ${service.id}" }
             } catch (e: Exception) {
-                DebugLog.log(TAG) { "open ${service.id} failed: ${e.javaClass.simpleName}" }
+                AppLog.w(TAG, e) { "open ${service.id} failed" }
                 if (failure == null) failure = e
             }
         }
@@ -130,7 +130,7 @@ internal class MultiSession(
 
     // The services' finishes run here, so the slow ones can outlive [finish].
     private val scope = CoroutineScope(SupervisorJob() + context)
-    private val results = Channel<Pair<AsrService, Result<Transcript>>>(Channel.UNLIMITED)
+    private val results = Channel<Triple<AsrService, Result<Transcript>, Long>>(Channel.UNLIMITED)
 
     override val partials: Flow<String> =
         sessions.firstOrNull { it.first.streaming }?.second?.partials ?: emptyFlow()
@@ -141,7 +141,7 @@ internal class MultiSession(
             try {
                 session.feed(pcm)
             } catch (e: Exception) {
-                DebugLog.log(TAG) { "${service.id} failed while recording: ${e.javaClass.simpleName}" }
+                AppLog.w(TAG, e) { "${service.id} failed while recording" }
                 session.cancel()
                 synchronized(this) { failed[service] = e }
             }
@@ -150,10 +150,12 @@ internal class MultiSession(
     }
 
     override suspend fun finish(): Transcript {
+        val finishStartedNs = System.nanoTime()
         val live = synchronized(this) { sessions.filter { it.first !in failed } }
         var error: Throwable? = synchronized(this) { failed.values.firstOrNull() }
         for ((service, session) in live) {
             scope.launch {
+                val startedNs = System.nanoTime()
                 val result = try {
                     Result.success(session.finish())
                 } catch (e: CancellationException) {
@@ -161,7 +163,8 @@ internal class MultiSession(
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
-                results.send(service to result)
+                val ms = (System.nanoTime() - startedNs) / 1_000_000
+                results.send(Triple(service, result, ms))
             }
         }
         // In order of arrival; the first is the winner.
@@ -169,14 +172,14 @@ internal class MultiSession(
         var answered = false
         var remaining = live.size
         suspend fun receive() {
-            val (service, result) = results.receive()
+            val (service, result, ms) = results.receive()
             remaining--
             result.onSuccess {
                 answered = true
-                DebugLog.log(TAG) { "${service.id} final: ${it.text.length} chars" }
+                AppLog.d(TAG) { "${service.id} final: ${it.text.length} chars in $ms ms" }
                 if (it.text.isNotBlank()) heard[service] = it
             }.onFailure {
-                DebugLog.log(TAG) { "${service.id} failed: ${it.javaClass.simpleName}" }
+                AppLog.w(TAG, it) { "${service.id} failed in $ms ms" }
                 if (error == null) error = it
             }
         }
@@ -199,8 +202,9 @@ internal class MultiSession(
         val alternatives = heard.entries
             .filter { it.key != winner.key }
             .map { AsrAlternative(it.key, it.value.text.trim()) }
-        DebugLog.log(TAG) {
-            "${winner.key.id} first; ${alternatives.size} other(s) in the grace period, $remaining still out"
+        AppLog.i(TAG) {
+            "${winner.key.id} first (${(System.nanoTime() - finishStartedNs) / 1_000_000} ms); " +
+                "${alternatives.size} other(s) in grace period, $remaining still out"
         }
         val late = if (remaining == 0) {
             cancel()
@@ -209,10 +213,10 @@ internal class MultiSession(
             try {
                 withTimeoutOrNull(lateMs) {
                     while (remaining > 0) {
-                        val (service, result) = results.receive()
+                        val (service, result, ms) = results.receive()
                         remaining--
                         val text = result.getOrNull()?.text?.trim()
-                        DebugLog.log(TAG) { "${service.id} late: ${text?.let { "${it.length} chars" } ?: "failed"}" }
+                        AppLog.d(TAG) { "${service.id} late in $ms ms: ${text?.let { "${it.length} chars" } ?: "failed"}" }
                         if (!text.isNullOrEmpty()) emit(AsrAlternative(service, text))
                     }
                 }

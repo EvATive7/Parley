@@ -93,14 +93,6 @@
     <string name="settings_unsaved">Unsaved changes</string>
 
     <!-- Debug mode -->
-    <string name="settings_debug_mode">Debug mode</string>
-    <string name="settings_debug_mode_body">Shows key app logs in an in-app floating window.</string>
-    <string name="debug_log_title">Log</string>
-    <string name="debug_log_empty">No events yet</string>
-    <string name="debug_log_copy">Copy log</string>
-    <string name="debug_log_clear">Clear log</string>
-    <string name="debug_log_collapse">Minimize log</string>
-    <string name="debug_log_expand">Show log</string>
     <string name="settings_revert">Undo</string>
     <string name="settings_discard_title">Discard changes?</string>
     <string name="settings_discard_body">The changes you made on this page will be lost.</string>
@@ -239,4 +231,9 @@
     <string name="delete_card_body">This card will be removed from this device. This can\'t be undone.</string>
     <string name="face_speaker_self">"Me: "</string>
     <string name="face_speaker_other">"Them: "</string>
+    <string name="settings_export_logs">Diagnostic logs</string>
+    <string name="settings_export_logs_body">Export recent local logs for troubleshooting</string>
+    <string name="settings_logs_exported">Logs exported</string>
+    <string name="settings_logs_empty">No logs recorded yet</string>
+    <string name="settings_logs_failed">Couldn\'t export logs</string>
 </resources>

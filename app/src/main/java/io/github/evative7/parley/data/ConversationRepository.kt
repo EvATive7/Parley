@@ -7,7 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.evative7.parley.asr.AsrAlternative
 import io.github.evative7.parley.asr.AsrService
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.model.Lang
 import io.github.evative7.parley.state.CardStage
 import io.github.evative7.parley.state.CardState
@@ -41,13 +41,13 @@ class ConversationRepository @Inject constructor(
         val encrypted = try {
             store.data.first()[CardsKey] ?: return null
         } catch (e: Exception) {
-            DebugLog.log(TAG) { "conversation read failed: ${e.javaClass.simpleName}" }
+            AppLog.e(TAG, e) { "conversation read failed" }
             return emptyList()
         }
         return try {
             decode(vault.decrypt(encrypted, CONVERSATION_FIELD))
         } catch (e: Exception) {
-            DebugLog.log(TAG) { "conversation decode failed: ${e.javaClass.simpleName}" }
+            AppLog.e(TAG, e) { "conversation decode failed" }
             emptyList()
         }
     }
@@ -57,7 +57,7 @@ class ConversationRepository @Inject constructor(
             val encrypted = vault.encrypt(encode(cards), CONVERSATION_FIELD)
             store.edit { it[CardsKey] = encrypted }
         } catch (e: Exception) {
-            DebugLog.log(TAG) { "conversation save failed: ${e.javaClass.simpleName}" }
+            AppLog.e(TAG, e) { "conversation save failed" }
         }
     }
 

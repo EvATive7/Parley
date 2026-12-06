@@ -1,7 +1,7 @@
 package io.github.evative7.parley.asr
 
 import io.github.evative7.parley.data.ServiceSettingsSource
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
 import io.github.evative7.parley.network.httpFailure
@@ -45,7 +45,7 @@ class DashScopeRecognizer @Inject constructor(
         val config = dashScopeConfig(saved.dashScopeRegion.host, saved.dashScopeKey)
         if (spare?.isUsableFor(config) == true) return
         spare?.close()
-        DebugLog.log(TAG) { "opening spare socket" }
+        AppLog.d(TAG) { "opening spare socket" }
         spare = WarmSocket(client, config, onDied = ::spareDied)
     }
 
@@ -62,14 +62,14 @@ class DashScopeRecognizer @Inject constructor(
         if (service == AsrService.FunAsrRealtimeNonStream) {
             return DashScopeBufferedSession(client, config) { takeSpare(config) }
         }
-        return DashScopeSession(client, config, takeSpare(config), DebugLog.sink(TAG))
+        return DashScopeSession(client, config, takeSpare(config), AppLog.sink(TAG))
     }
 
     private fun takeSpare(config: DashScopeConfig): WarmSocket? {
         val warm = synchronized(this) { spare.also { spare = null } }
         if (warm != null && !warm.isUsableFor(config)) warm.close()
         val adopted = warm?.takeIf { it.isUsableFor(config) }
-        DebugLog.log(TAG) { if (adopted != null) "session on spare socket" else "session on new socket (no usable spare)" }
+        AppLog.d(TAG) { if (adopted != null) "session on spare socket" else "session on new socket (no usable spare)" }
         return adopted
     }
 
@@ -77,7 +77,7 @@ class DashScopeRecognizer @Inject constructor(
     private fun spareDied(socket: WarmSocket, ageMs: Long): Unit = synchronized(this) {
         if (spare !== socket) return
         spare = null
-        DebugLog.log(TAG) { "spare socket died after $ageMs ms" }
+        AppLog.d(TAG) { "spare socket died after $ageMs ms" }
         // A socket rejected at once (bad key, no network) is not retried until the next press.
         if (foreground && ageMs >= MIN_SPARE_LIFETIME_MS) {
             settings.current?.asrServices?.firstOrNull { it.provider == AsrProvider.DashScope }?.let(::prepare)
@@ -121,7 +121,7 @@ internal class DashScopeBufferedSession(
         val (session, audio) = synchronized(lock) {
             check(!closed)
             closed = true
-            DashScopeSession(client, config, takeSpare(), DebugLog.sink("DashScope")).also { delegate = it } to frames.toList()
+            DashScopeSession(client, config, takeSpare(), AppLog.sink("DashScope")).also { delegate = it } to frames.toList()
         }
         audio.forEach(session::feed)
         return session.finish()

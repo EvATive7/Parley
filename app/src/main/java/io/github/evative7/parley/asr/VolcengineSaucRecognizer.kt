@@ -2,6 +2,7 @@ package io.github.evative7.parley.asr
 
 import io.github.evative7.parley.audio.pcm16Bytes
 import io.github.evative7.parley.data.ServiceSettingsSource
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
 import io.github.evative7.parley.network.httpFailure
@@ -51,6 +52,9 @@ internal class VolcengineSaucSession(
     private val pending = ArrayDeque<ByteArray>()
     private val finalParts = mutableListOf<String>()
     private val seenUtterances = mutableSetOf<String>()
+    private val openedAtNs = System.nanoTime()
+    private var eosAtNs = 0L
+    private var firstPartialLogged = false
     private var sequence = 1
     private var socket: WebSocket? = null
     private var opened = false
@@ -71,6 +75,7 @@ internal class VolcengineSaucSession(
     override fun onOpen(webSocket: WebSocket, response: Response) = synchronized(lock) {
         if (closed) { webSocket.cancel(); return@synchronized }
         opened = true
+        AppLog.d(TAG) { "ws-open in ${(System.nanoTime() - openedAtNs) / 1_000_000} ms (http=${response.code})" }
         val audio = buildJsonObject {
             put("format", "pcm")
             put("codec", "raw")
@@ -138,6 +143,8 @@ internal class VolcengineSaucSession(
     }
 
     private fun sendEos(webSocket: WebSocket) {
+        eosAtNs = System.nanoTime()
+        AppLog.d(TAG) { "eos sent (+${(eosAtNs - openedAtNs) / 1_000_000} ms)" }
         val finalSequence = nextSequence()
         val frame = VolcengineProtocol.frame(
             VolcengineProtocol.CLIENT_AUDIO_ONLY_REQUEST,
@@ -154,6 +161,7 @@ internal class VolcengineSaucSession(
         val packet = VolcengineProtocol.parse(bytes.toByteArray())
             ?: return@synchronized fail(ServiceException(ServiceFailure.Response))
         if (packet.errorCode != null) {
+            AppLog.w(TAG) { "server error code=${packet.errorCode}" }
             fail(ServiceException(ServiceFailure.Response))
             return@synchronized
         }
@@ -182,23 +190,34 @@ internal class VolcengineSaucSession(
             val text = responseResult?.get("text")?.jsonPrimitive?.content.orEmpty()
             if (text.isNotBlank()) draft = text
         }
-        partials.value = finalParts.joinToString("") + draft
+        val currentPartial = finalParts.joinToString("") + draft
+        if (!firstPartialLogged && currentPartial.isNotEmpty()) {
+            firstPartialLogged = true
+            AppLog.d(TAG) { "first partial +${(System.nanoTime() - openedAtNs) / 1_000_000} ms" }
+        }
+        partials.value = currentPartial
         val jsonLast = root["is_last"]?.jsonPrimitive?.content == "true" ||
             responseResult?.get("is_last")?.jsonPrimitive?.content == "true"
         if (finishing && (packet.isLast || jsonLast)) {
-            val finalText = (finalParts.joinToString("") + draft).trim()
+            val finalText = currentPartial.trim()
+            val eosMs = if (eosAtNs > 0L) (System.nanoTime() - eosAtNs) / 1_000_000 else -1L
+            AppLog.d(TAG) { "completed (${finalText.length} chars, after eos $eosMs ms)" }
             if (finalText.isBlank()) fail(ServiceException(ServiceFailure.Response))
             else result.complete(Transcript(finalText, null))
         }
     }
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = synchronized(lock) {
+        AppLog.w(TAG, t) { "ws-failure http=${response?.code}" }
         response?.close()
         if (!closed) fail(response?.let { httpFailure(it.code) } ?: networkFailure(t))
     }
 
     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = synchronized(lock) {
-        if (!closed && !result.isCompleted) fail(ServiceException(ServiceFailure.Network))
+        if (!closed && !result.isCompleted) {
+            AppLog.w(TAG) { "ws-closed early code=$code reason=$reason" }
+            fail(ServiceException(ServiceFailure.Network))
+        }
     }
 
     private fun nextSequence() = sequence++
@@ -217,5 +236,8 @@ internal class VolcengineSaucSession(
         }
     }
 
-    private companion object { const val RESOURCE_ID = "volc.seedasr.sauc.duration" }
+    private companion object {
+        const val TAG = "Volc-SAUC"
+        const val RESOURCE_ID = "volc.seedasr.sauc.duration"
+    }
 }

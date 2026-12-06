@@ -90,14 +90,6 @@
     <string name="settings_unsaved">有未儲存的變更</string>
 
     <!-- Debug mode -->
-    <string name="settings_debug_mode">偵錯模式</string>
-    <string name="settings_debug_mode_body">透過應用程式內懸浮視窗顯示應用程式關鍵日誌</string>
-    <string name="debug_log_title">日誌</string>
-    <string name="debug_log_empty">尚無日誌</string>
-    <string name="debug_log_copy">複製日誌</string>
-    <string name="debug_log_clear">清除日誌</string>
-    <string name="debug_log_collapse">收合日誌</string>
-    <string name="debug_log_expand">展開日誌</string>
     <string name="settings_revert">復原</string>
     <string name="settings_discard_title">捨棄變更？</string>
     <string name="settings_discard_body">本頁所做的修改將不會儲存。</string>
@@ -233,4 +225,9 @@
     <string name="delete_card_body">這張卡片會從本機刪除，且無法復原。</string>
     <string name="face_speaker_self">自己：</string>
     <string name="face_speaker_other">對方：</string>
+    <string name="settings_export_logs">診斷日誌</string>
+    <string name="settings_export_logs_body">匯出最近的本機日誌以排查問題</string>
+    <string name="settings_logs_exported">日誌已匯出</string>
+    <string name="settings_logs_empty">尚無可匯出的日誌</string>
+    <string name="settings_logs_failed">日誌匯出失敗</string>
 </resources>

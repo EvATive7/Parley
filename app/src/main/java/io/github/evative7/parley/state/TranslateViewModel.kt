@@ -10,7 +10,7 @@ import io.github.evative7.parley.audio.AudioSource
 import io.github.evative7.parley.audio.VolumeMeter
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.ServiceSettingsSource
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.model.Lang
 import io.github.evative7.parley.model.LanguageDetector
 import io.github.evative7.parley.network.ServiceException
@@ -119,7 +119,7 @@ class TranslateViewModel @Inject constructor(
     /** The screen is visible: connect ahead of the next press so the handshake is not after it. */
     fun onForeground() {
         foreground = true
-        DebugLog.log(TAG) { "foreground: prepare ASR and translation connections" }
+        AppLog.d(TAG) { "foreground: prepare ASR and translation connections" }
         recognizer.prepare()
         translator.prepare()
     }
@@ -128,7 +128,7 @@ class TranslateViewModel @Inject constructor(
     fun onBackground() {
         foreground = false
         stopSpeech()
-        DebugLog.log(TAG) { "background: abort and release ASR" }
+        AppLog.d(TAG) { "background: abort and release ASR" }
         onAbort()
         recognizer.release()
     }
@@ -143,7 +143,7 @@ class TranslateViewModel @Inject constructor(
             it.id == id && it.stage == CardStage.Error && it.canRetry
         } ?: return
         activeId = card.id
-        DebugLog.log(TAG) { "#${card.id} retry translation" }
+        AppLog.i(TAG) { "#${card.id} retry translation" }
         dispatch(PttEvent.Retry)
     }
 
@@ -255,7 +255,7 @@ class TranslateViewModel @Inject constructor(
         stopSpeech(id)
         cancelGenerating(id)
         speechCache.removeCard(id)
-        DebugLog.log(TAG) { "#$id source edited (${edited.length} chars)" }
+        AppLog.i(TAG) { "#$id source edited (${edited.length} chars)" }
         viewModelScope.launch {
             val sourceLang = detect(edited) ?: card.sourceLang
             // A new recording may have started while detecting; it owns the pipeline now.
@@ -270,7 +270,7 @@ class TranslateViewModel @Inject constructor(
         val typed = text.trim()
         if (typed.isEmpty() || _state.value.phase in BUSY_PHASES) return
         val id = nextId++
-        DebugLog.log(TAG) { "#$id typed (${typed.length} chars)" }
+        AppLog.i(TAG) { "#$id typed (${typed.length} chars)" }
         _state.update { s ->
             s.copy(hint = null, cards = listOf(CardState(id, s.langs, CardStage.Recognizing, source = typed)) + s.cards)
         }
@@ -357,7 +357,7 @@ class TranslateViewModel @Inject constructor(
         val transition = PttStateMachine.reduce(from, event)
         _state.update { it.copy(phase = transition.phase) }
         if (transition.phase != from || transition.effects.isNotEmpty()) {
-            DebugLog.log("State") { "$from → ${transition.phase} on $event" }
+            AppLog.d("State") { "$from → ${transition.phase} on $event" }
         }
         transition.effects.forEach(::perform)
     }
@@ -377,7 +377,7 @@ class TranslateViewModel @Inject constructor(
                 }
             is PttEffect.Discard -> discard()
             PttEffect.InterruptTranslation -> {
-                DebugLog.log(TAG) { "#$activeId translation interrupted by a new press" }
+                AppLog.i(TAG) { "#$activeId translation interrupted by a new press" }
                 pipelineJob?.cancel()
                 updateCard(activeId) { copy(stage = CardStage.Done, canRetry = false) }
             }
@@ -394,14 +394,14 @@ class TranslateViewModel @Inject constructor(
         _state.update { s ->
             s.copy(hint = null, cards = listOf(CardState(id, s.langs, CardStage.Listening)) + s.cards)
         }
-        DebugLog.log(TAG) { "#$id press: open ASR session (streaming=${recognizer.isStreaming})" }
+        AppLog.i(TAG) { "#$id press: open ASR session (streaming=${recognizer.isStreaming})" }
         val currentSession = try {
             recognizer.open(lang = null)
         } catch (e: Exception) {
             fail(id, e.errorKind(), e)
             return
         }
-        DebugLog.log(TAG) { "#$id ASR session opened +${sincePress()} ms" }
+        AppLog.d(TAG) { "#$id ASR session opened +${sincePress()} ms" }
         session = currentSession
         recordJob = viewModelScope.launch {
             launch {
@@ -409,7 +409,7 @@ class TranslateViewModel @Inject constructor(
                 currentSession.partials.collect { text ->
                     if (first && text.isNotEmpty()) {
                         first = false
-                        DebugLog.log(TAG) { "#$id first partial +${sincePress()} ms (${text.length} chars)" }
+                        AppLog.d(TAG) { "#$id first partial +${sincePress()} ms (${text.length} chars)" }
                     }
                     updateCard(id) { copy(source = text) }
                 }
@@ -419,7 +419,7 @@ class TranslateViewModel @Inject constructor(
                     val elapsed = clock.nowMs() - pressedAt
                     _elapsedMs.value = elapsed
                     if (elapsed >= PttStateMachine.MAX_RECORD_MS) {
-                        DebugLog.log(TAG) { "#$id recording time limit reached" }
+                        AppLog.i(TAG) { "#$id recording time limit reached" }
                         dispatch(PttEvent.TimeLimit)
                         return@launch
                     }
@@ -428,7 +428,7 @@ class TranslateViewModel @Inject constructor(
             }
             try {
                 recorder.frames().catch { throw MicrophoneFailure(it) }.collect { pcm ->
-                    if (frameCount++ == 0) DebugLog.log(TAG) { "#$id first mic frame +${sincePress()} ms" }
+                    if (frameCount++ == 0) AppLog.d(TAG) { "#$id first mic frame +${sincePress()} ms" }
                     _volume.value = meter.process(pcm)
                     currentSession.feed(pcm)
                 }
@@ -455,16 +455,20 @@ class TranslateViewModel @Inject constructor(
         val id = activeId
         val stopped = stopRecording()
         releasedAt = clock.nowMs()
-        DebugLog.log(TAG) {
+        AppLog.i(TAG) {
             "#$id release: recorded ${releasedAt - pressedAt} ms, $frameCount frames; waiting for final transcript"
         }
         updateCard(id) { copy(stage = CardStage.Recognizing) }
         pipelineJob = viewModelScope.launch {
             var finished = false
+            var finishStart = releasedAt
             val transcript = try {
                 withTimeout(TIMEOUT_MS) {
                     // Wait for the last feed and AudioRecord release before committing the session.
                     stopped?.join()
+                    val stopMs = sinceRelease()
+                    finishStart = clock.nowMs()
+                    AppLog.d(TAG) { "#$id mic stopped +$stopMs ms after release" }
                     currentSession.finish()
                 }.also { finished = true }
             } catch (e: CancellationException) {
@@ -480,8 +484,9 @@ class TranslateViewModel @Inject constructor(
                 recognizer.prepare()
             }
             collectLate(id, transcript, currentSession)
-            DebugLog.log(TAG) {
-                "#$id final transcript +${sinceRelease()} ms after release (${transcript.text.length} chars)"
+            val finishMs = clock.nowMs() - finishStart
+            AppLog.i(TAG) {
+                "#$id final transcript +${sinceRelease()} ms after release (finish=$finishMs ms, ${transcript.text.length} chars)"
             }
             if (transcript.text.isBlank()) {
                 fail(id, ErrorKind.NoSpeech)
@@ -489,7 +494,7 @@ class TranslateViewModel @Inject constructor(
             }
             val detectStart = clock.nowMs()
             val sourceLang = transcript.lang ?: detect(transcript.text)
-            DebugLog.log(TAG) {
+            AppLog.d(TAG) {
                 if (transcript.lang != null) "#$id language ${transcript.lang.tag} from ASR"
                 else "#$id language detected: ${sourceLang?.tag ?: "unknown"} in ${clock.nowMs() - detectStart} ms"
             }
@@ -534,9 +539,9 @@ class TranslateViewModel @Inject constructor(
         // The same words twice tell the translator nothing more.
         val references = card.alternatives.map { it.text }.filter { it != text }.distinct()
         val start = clock.nowMs()
-        var chunks = 0
-        var chars = 0
-        DebugLog.log(TAG) {
+        var totalChunks = 0
+        var totalChars = 0
+        AppLog.i(TAG) {
             "#$id translate ${from?.tag ?: "auto"} → ${targets.joinToString { it.tag }} (${text.length} chars, " +
                 "${references.size} reference(s))"
         }
@@ -544,12 +549,22 @@ class TranslateViewModel @Inject constructor(
             withTimeout(TIMEOUT_MS) {
                 coroutineScope {
                     for (to in targets) launch {
+                        val targetStart = clock.nowMs()
+                        var targetChunks = 0
+                        var targetChars = 0
                         translator.translate(text, from, to, references).collect { fragment ->
-                            if (chunks++ == 0) DebugLog.log(TAG) { "#$id first translated text +${clock.nowMs() - start} ms" }
-                            chars += fragment.length
+                            if (targetChunks++ == 0) {
+                                AppLog.d(TAG) { "#$id [${to.tag}] first translated text +${clock.nowMs() - targetStart} ms" }
+                            }
+                            totalChunks++
+                            targetChars += fragment.length
+                            totalChars += fragment.length
                             updateCard(id) {
                                 copy(translations = translations.map { if (it.to == to) it.copy(text = it.text + fragment) else it })
                             }
+                        }
+                        AppLog.d(TAG) {
+                            "#$id [${to.tag}] translated in ${clock.nowMs() - targetStart} ms ($targetChars chars, $targetChunks chunks)"
                         }
                     }
                 }
@@ -561,8 +576,8 @@ class TranslateViewModel @Inject constructor(
             fail(id, e.errorKind(), e)
             return
         }
-        DebugLog.log(TAG) {
-            "#$id translation done in ${clock.nowMs() - start} ms ($chars chars, $chunks chunks); " +
+        AppLog.i(TAG) {
+            "#$id translation done in ${clock.nowMs() - start} ms ($totalChars chars, $totalChunks chunks); " +
                 "release → done ${sinceRelease()} ms"
         }
         updateCard(id) {
@@ -577,7 +592,7 @@ class TranslateViewModel @Inject constructor(
     }
 
     private fun discard() {
-        DebugLog.log(TAG) { "#$activeId discarded after ${sincePress()} ms" }
+        AppLog.i(TAG) { "#$activeId discarded after ${sincePress()} ms" }
         stopRecording()
         session?.cancel()
         session = null
@@ -587,9 +602,7 @@ class TranslateViewModel @Inject constructor(
 
     private fun fail(id: Long, kind: ErrorKind, cause: Throwable? = null) {
         if (id != activeId) return
-        DebugLog.log(TAG) {
-            "#$id failed: $kind" + (cause?.let { " (${it.javaClass.simpleName}: ${it.message})" } ?: "")
-        }
+        AppLog.e(TAG, cause) { "#$id failed: $kind" }
         stopRecording()
         session?.cancel()
         session = null

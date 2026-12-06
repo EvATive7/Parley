@@ -3,6 +3,7 @@ package io.github.evative7.parley.asr
 import io.github.evative7.parley.audio.pcm16Bytes
 import io.github.evative7.parley.audio.resample16kTo24k
 import io.github.evative7.parley.data.ServiceSettingsSource
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
 import io.github.evative7.parley.network.httpFailure
@@ -49,6 +50,9 @@ internal class OpenAiRealtimeSession(
     private val lock = Any()
     private val result = CompletableDeferred<Transcript>()
     private val pending = ArrayDeque<ByteString>()
+    private val openedAtNs = System.nanoTime()
+    private var commitAtNs = 0L
+    private var firstDeltaLogged = false
     private var socket: WebSocket? = null
     private var opened = false
     private var finishing = false
@@ -64,6 +68,7 @@ internal class OpenAiRealtimeSession(
     override fun onOpen(webSocket: WebSocket, response: Response) = synchronized(lock) {
         if (closed) { webSocket.cancel(); return@synchronized }
         opened = true
+        AppLog.d(TAG) { "ws-open in ${(System.nanoTime() - openedAtNs) / 1_000_000} ms (http=${response.code})" }
         val transcription = buildJsonObject {
             put("model", "gpt-realtime-whisper")
             languageHint?.takeIf { it.isNotBlank() }?.let { put("language", it.substringBefore('-').lowercase()) }
@@ -123,6 +128,8 @@ internal class OpenAiRealtimeSession(
     }
 
     private fun sendCommit(webSocket: WebSocket) {
+        commitAtNs = System.nanoTime()
+        AppLog.d(TAG) { "commit sent (+${(commitAtNs - openedAtNs) / 1_000_000} ms)" }
         val event = buildJsonObject { put("type", "input_audio_buffer.commit") }
         if (!webSocket.send(event.toString())) fail(ServiceException(ServiceFailure.Network))
     }
@@ -134,17 +141,24 @@ internal class OpenAiRealtimeSession(
             when (event["type"]?.jsonPrimitive?.content) {
                 "conversation.item.input_audio_transcription.delta" -> {
                     val delta = event["delta"]?.jsonPrimitive?.content.orEmpty()
+                    if (!firstDeltaLogged && delta.isNotEmpty()) {
+                        firstDeltaLogged = true
+                        AppLog.d(TAG) { "first delta +${(System.nanoTime() - openedAtNs) / 1_000_000} ms" }
+                    }
                     accumulated += delta
                     partials.value = accumulated
                 }
                 "conversation.item.input_audio_transcription.completed" -> {
                     val transcript = event["transcript"]?.jsonPrimitive?.content.orEmpty().trim()
+                    val commitMs = if (commitAtNs > 0L) (System.nanoTime() - commitAtNs) / 1_000_000 else -1L
+                    AppLog.d(TAG) { "completed (${transcript.length} chars, after commit $commitMs ms)" }
                     if (transcript.isBlank()) fail(ServiceException(ServiceFailure.Response))
                     else result.complete(Transcript(transcript, null))
                 }
                 "error" -> {
                     val error = event["error"]?.jsonObject
                     val code = error?.get("code")?.jsonPrimitive?.content.orEmpty().lowercase()
+                    AppLog.w(TAG) { "server error code=$code" }
                     fail(ServiceException(when {
                         "rate" in code || "limit" in code -> ServiceFailure.RateLimit
                         "permission" in code || "forbidden" in code -> ServiceFailure.Permission
@@ -159,12 +173,16 @@ internal class OpenAiRealtimeSession(
     }
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = synchronized(lock) {
+        AppLog.w(TAG, t) { "ws-failure http=${response?.code}" }
         response?.close()
         if (!closed) fail(response?.let { httpFailure(it.code) } ?: networkFailure(t))
     }
 
     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = synchronized(lock) {
-        if (!closed && !result.isCompleted) fail(ServiceException(ServiceFailure.Network))
+        if (!closed && !result.isCompleted) {
+            AppLog.w(TAG) { "ws-closed early code=$code reason=$reason" }
+            fail(ServiceException(ServiceFailure.Network))
+        }
     }
 
     private fun fail(error: ServiceException) {
@@ -179,5 +197,9 @@ internal class OpenAiRealtimeSession(
             result.cancel()
             socket?.cancel()
         }
+    }
+
+    private companion object {
+        const val TAG = "OpenAI-RT"
     }
 }

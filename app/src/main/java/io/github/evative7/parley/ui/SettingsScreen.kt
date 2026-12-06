@@ -113,6 +113,7 @@ import io.github.evative7.parley.data.ConfigFileException
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.SettingsError
 import io.github.evative7.parley.data.TranslationPreset
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.mock.MockAsrFault
 import io.github.evative7.parley.mock.MockSpeed
 import io.github.evative7.parley.mock.MockTranslationFault
@@ -138,7 +139,6 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     val config by vm.settings.collectAsStateWithLifecycle()
     val saving by vm.saving.collectAsStateWithLifecycle()
     val saveFailed by vm.saveFailed.collectAsStateWithLifecycle()
-    val debugMode by vm.debugMode.collectAsStateWithLifecycle()
 
     val saved = config
     if (saved == null) {
@@ -157,9 +157,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     var confirmDiscard by remember { mutableStateOf(false) }
     // Text fields only report edits outward; bumping this rebuilds them from the draft after Undo.
     var revision by remember(saved) { mutableIntStateOf(0) }
-    // Saved with the rest of the page, so Discard undoes it too.
-    var debugDraft by remember(saved, debugMode) { mutableStateOf(debugMode) }
-    val dirty = draft != baseline || debugDraft != debugMode
+    val dirty = draft != baseline
     val errors = draft.validationErrors()
     val shown = if (attempted) errors else emptyList()
     val leave = { if (dirty) confirmDiscard = true else onBack() }
@@ -221,6 +219,28 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
             )
         }
     }
+    val logsExported = stringResource(R.string.settings_logs_exported)
+    val logsEmpty = stringResource(R.string.settings_logs_empty)
+    val logsFailed = stringResource(R.string.settings_logs_failed)
+    val exportLogs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+                        AppLog.exportTo(out)
+                    }
+                }
+            }.getOrElse { AppLog.ExportResult.Failed }
+            snackbar.showSnackbar(
+                when (outcome) {
+                    AppLog.ExportResult.Exported -> logsExported
+                    AppLog.ExportResult.Empty -> logsEmpty
+                    AppLog.ExportResult.Failed -> logsFailed
+                },
+            )
+        }
+    }
 
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val contentScroll = rememberScrollState()
@@ -242,9 +262,9 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
             SaveBar(
                 visible = dirty,
                 saving = saving,
-                onRevert = { draft = baseline; debugDraft = debugMode; attempted = false; revision++ },
+                onRevert = { draft = baseline; attempted = false; revision++ },
                 onSave = {
-                    if (errors.isEmpty()) vm.save(draft, debugDraft, onBack) else attempted = true
+                    if (errors.isEmpty()) vm.save(draft, onBack) else attempted = true
                 },
             )
         },
@@ -322,15 +342,13 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 }
             }
 
-            DebugModeCard(debugDraft, onChange = { debugDraft = it })
-
             ConfigCard(
                 enabled = !saving,
                 onExport = { exportConfig.launch("parley-config.json") },
                 onImport = { importConfig.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
             )
 
-            AboutCard()
+            AboutCard(onExportLogs = { exportLogs.launch("parley-logs.txt") })
         }
     }
 
@@ -1398,35 +1416,6 @@ private fun ConfigCard(enabled: Boolean, onExport: () -> Unit, onImport: () -> U
     }
 }
 
-/** Takes effect at once, outside the service form's save/undo. */
-@Composable
-private fun DebugModeCard(enabled: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerLow) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .toggleable(value = enabled, role = Role.Switch, onValueChange = onChange)
-                .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_bug), null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_debug_mode), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                Text(stringResource(R.string.settings_debug_mode_body), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(checked = enabled, onCheckedChange = null)
-        }
-    }
-}
-
 private const val RepositoryUrl = "https://github.com/EvATive7/Parley"
 private const val AuthorName = "EvATive7"
 private const val AuthorUrl = "https://github.com/EvATive7"
@@ -1442,9 +1431,9 @@ private val OpenSourceLibraries = listOf(
     "ML Kit Language Identification" to "ML Kit Terms of Service",
 )
 
-/** Privacy, where the code lives, who wrote it, and what it's built on. */
+/** Privacy, diagnostic log export, where the code lives, who wrote it, and what it's built on. */
 @Composable
-private fun AboutCard() {
+private fun AboutCard(onExportLogs: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
     var licensesOpen by rememberSaveable { mutableStateOf(false) }
@@ -1472,6 +1461,15 @@ private fun AboutCard() {
                     detail = stringResource(R.string.settings_privacy),
                     detailMaxLines = Int.MAX_VALUE,
                 )
+                AboutRow(
+                    icon = R.drawable.ic_description,
+                    title = stringResource(R.string.settings_export_logs),
+                    detail = stringResource(R.string.settings_export_logs_body),
+                    detailMaxLines = 2,
+                    onClick = onExportLogs,
+                ) {
+                    Icon(painterResource(R.drawable.ic_import_export), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                }
                 AboutRow(
                     icon = R.drawable.ic_code,
                     title = stringResource(R.string.settings_source_code),

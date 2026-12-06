@@ -88,15 +88,6 @@
     <string name="settings_show_key">Hiện khóa</string>
     <string name="settings_hide_key">Ẩn khóa</string>
     <string name="settings_unsaved">Thay đổi chưa lưu</string>
-
-    <string name="settings_debug_mode">Chế độ gỡ lỗi</string>
-    <string name="settings_debug_mode_body">Hiển thị các nhật ký quan trọng của ứng dụng trong cửa sổ nổi.</string>
-    <string name="debug_log_title">Nhật ký</string>
-    <string name="debug_log_empty">Chưa có sự kiện</string>
-    <string name="debug_log_copy">Sao chép nhật ký</string>
-    <string name="debug_log_clear">Xóa nhật ký</string>
-    <string name="debug_log_collapse">Thu nhỏ nhật ký</string>
-    <string name="debug_log_expand">Hiện nhật ký</string>
     <string name="settings_revert">Hoàn tác</string>
     <string name="settings_discard_title">Hủy thay đổi?</string>
     <string name="settings_discard_body">Các thay đổi bạn thực hiện trên trang này sẽ bị mất.</string>
@@ -230,4 +221,9 @@
     <string name="delete_card_body">Thẻ này sẽ bị xóa khỏi thiết bị này. Không thể hoàn tác.</string>
     <string name="face_speaker_self">"Tôi: "</string>
     <string name="face_speaker_other">"Đối phương: "</string>
+    <string name="settings_export_logs">Nhật ký chẩn đoán</string>
+    <string name="settings_export_logs_body">Xuất nhật ký cục bộ gần đây để kiểm tra sự cố</string>
+    <string name="settings_logs_exported">Đã xuất nhật ký</string>
+    <string name="settings_logs_empty">Chưa có nhật ký nào được ghi</string>
+    <string name="settings_logs_failed">Không thể xuất nhật ký</string>
 </resources>

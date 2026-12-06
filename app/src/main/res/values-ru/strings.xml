@@ -88,15 +88,6 @@
     <string name="settings_show_key">Показать ключ</string>
     <string name="settings_hide_key">Скрыть ключ</string>
     <string name="settings_unsaved">Несохранённые изменения</string>
-
-    <string name="settings_debug_mode">Режим отладки</string>
-    <string name="settings_debug_mode_body">Показывает основные журналы приложения во всплывающем окне.</string>
-    <string name="debug_log_title">Журнал</string>
-    <string name="debug_log_empty">Событий пока нет</string>
-    <string name="debug_log_copy">Копировать журнал</string>
-    <string name="debug_log_clear">Очистить журнал</string>
-    <string name="debug_log_collapse">Свернуть журнал</string>
-    <string name="debug_log_expand">Показать журнал</string>
     <string name="settings_revert">Отменить</string>
     <string name="settings_discard_title">Отменить изменения?</string>
     <string name="settings_discard_body">Изменения на этой странице будут потеряны.</string>
@@ -236,4 +227,9 @@
     <string name="delete_card_body">Эта карточка будет удалена с этого устройства. Отменить это нельзя.</string>
     <string name="face_speaker_self">"Я: "</string>
     <string name="face_speaker_other">"Собеседник: "</string>
+    <string name="settings_export_logs">Журналы диагностики</string>
+    <string name="settings_export_logs_body">Экспортировать недавние локальные журналы для анализа</string>
+    <string name="settings_logs_exported">Журналы экспортированы</string>
+    <string name="settings_logs_empty">Журналы пока пусты</string>
+    <string name="settings_logs_failed">Не удалось экспортировать журналы</string>
 </resources>

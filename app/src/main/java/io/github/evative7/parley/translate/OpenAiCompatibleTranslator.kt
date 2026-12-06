@@ -2,7 +2,7 @@ package io.github.evative7.parley.translate
 
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.ServiceSettingsSource
-import io.github.evative7.parley.debug.DebugLog
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.model.Lang
 import io.github.evative7.parley.network.ConnectionWarmer
 import io.github.evative7.parley.network.ServiceException
@@ -81,14 +81,14 @@ class OpenAiCompatibleTranslator @Inject constructor(
         val rejectKey = config.translationUrl + "\n" + config.translationModel
         val withEffort = rejectKey !in effortRejected
         try {
-            stream(config, prompt, message, withEffort)
+            stream(config, prompt, message, to.tag, withEffort)
         } catch (e: ServiceException) {
             // Non-reasoning models (e.g. gpt-4o-mini) reject the parameter. The status arrives
             // before any text, so nothing has been emitted yet and retrying cannot duplicate output.
             if (!withEffort || e.status != 400) throw e
             effortRejected += rejectKey
-            DebugLog.log(TAG) { "HTTP 400 with reasoning_effort; retrying without it" }
-            stream(config, prompt, message, withEffort = false)
+            AppLog.w(TAG) { "HTTP 400 with reasoning_effort; retrying without it" }
+            stream(config, prompt, message, to.tag, withEffort = false)
         }
     }
 
@@ -97,6 +97,7 @@ class OpenAiCompatibleTranslator @Inject constructor(
         config: ServiceSettings,
         prompt: String,
         text: String,
+        targetTag: String,
         withEffort: Boolean,
     ) {
         val aliyun = isAliyun(config.translationUrl)
@@ -113,7 +114,7 @@ class OpenAiCompatibleTranslator @Inject constructor(
                 add(buildJsonObject { put("role", "user"); put("content", text) })
             })
         }
-        DebugLog.log(TAG) { "thinking off: reasoning_effort=${if (withEffort) "none" else "omitted"}" + if (aliyun) ", enable_thinking=false" else "" }
+        AppLog.d(TAG) { "thinking off: reasoning_effort=${if (withEffort) "none" else "omitted"}" + if (aliyun) ", enable_thinking=false" else "" }
         val request = Request.Builder()
             .url(config.translationUrl.trimEnd('/') + "/chat/completions")
             .header("Authorization", "Bearer " + config.translationKey)
@@ -124,16 +125,16 @@ class OpenAiCompatibleTranslator @Inject constructor(
         var hasText = false
         var reasoningEvents = 0
         var contentEvents = 0
-        client.newCall(request).sseEvents(TAG).transformWhile { event ->
+        client.newCall(request).sseEvents("$TAG:$targetTag").transformWhile { event ->
             val chunk = parseChunk(event)
             if (chunk.reasoning && reasoningEvents++ == 0) {
-                DebugLog.log(TAG) { "model is thinking: reasoning tokens arrive before the translation" }
+                AppLog.d(TAG) { "model is thinking: reasoning tokens arrive before the translation" }
             }
             if (chunk.text.isNotEmpty() && contentEvents++ == 0 && reasoningEvents > 0) {
-                DebugLog.log(TAG) { "thinking finished after $reasoningEvents reasoning events; translation starts" }
+                AppLog.d(TAG) { "thinking finished after $reasoningEvents reasoning events; translation starts" }
             }
             if (chunk.done) {
-                DebugLog.log(TAG) { "events: $reasoningEvents reasoning, $contentEvents with translation" }
+                AppLog.d(TAG) { "events: $reasoningEvents reasoning, $contentEvents with translation" }
             }
             if (chunk.text.isNotEmpty()) emit(chunk.text)
             completed = chunk.done
