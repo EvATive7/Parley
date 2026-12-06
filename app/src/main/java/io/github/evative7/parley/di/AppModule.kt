@@ -8,8 +8,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.evative7.parley.asr.RoutingRecognizer
 import io.github.evative7.parley.asr.SpeechRecognizer
+import io.github.evative7.parley.audio.AndroidOpusCaptureFactory
 import io.github.evative7.parley.audio.AudioRecorder
 import io.github.evative7.parley.audio.AudioSource
+import io.github.evative7.parley.audio.NativeOpusEncoderFactory
+import io.github.evative7.parley.audio.OpusCaptureFactory
+import io.github.evative7.parley.audio.OpusEncoderFactory
 import io.github.evative7.parley.data.ConversationRepository
 import io.github.evative7.parley.data.LanguageRepository
 import io.github.evative7.parley.data.ServiceSettingsSource
@@ -38,6 +42,8 @@ abstract class AppModule {
     @Binds @Singleton abstract fun languages(impl: LanguageRepository): LangPairStore
     @Binds @Singleton abstract fun conversation(impl: ConversationRepository): ConversationStore
     @Binds abstract fun recorder(impl: AudioRecorder): AudioSource
+    @Binds @Singleton abstract fun opusEncoderFactory(impl: NativeOpusEncoderFactory): OpusEncoderFactory
+    @Binds abstract fun opusCaptureFactory(impl: AndroidOpusCaptureFactory): OpusCaptureFactory
 }
 
 @Module

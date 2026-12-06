@@ -1,5 +1,6 @@
 package io.github.evative7.parley.asr
 
+import io.github.evative7.parley.audio.OggOpusCapture
 import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.model.Lang
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +61,13 @@ interface SharedAudioSession {
     val needsSharedAudio: Boolean get() = true
 
     fun attach(audio: PcmBuffer)
+}
+
+/** A whole-file provider that can upload the recording-wide OggOpus capture for long speech. */
+interface CompressedAudioSession {
+    val needsCompressedAudio: Boolean get() = true
+
+    fun attachCompressedAudio(capture: OggOpusCapture)
 }
 
 /** One finalized chunk from a provider whose upload limit required silence-aware splitting. */

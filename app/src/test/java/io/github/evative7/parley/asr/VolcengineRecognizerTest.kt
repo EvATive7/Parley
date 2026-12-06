@@ -17,10 +17,12 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 class VolcengineRecognizerTest {
@@ -133,6 +135,75 @@ class VolcengineRecognizerTest {
         assertEquals("你好", session.finish().text)
         assertEquals(listOf("你", "好"), segments.await().map { it.text })
         assertEquals(2, server.requestCount)
+    }
+
+    @Test fun `long standard AUC uploads OggOpus and deletes it after polling`() = runBlocking {
+        server.enqueue(volcResponse("20000000", "{}"))
+        server.enqueue(volcResponse("20000000", """{"result":{"text":"long"}}"""))
+        val endpoints = VolcAucEndpoints(
+            server.url("/submit").toString(), server.url("/query").toString(), server.url("/flash").toString(),
+        )
+        val file = Files.createTempDirectory("volc-opus").resolve("speech.ogg").toFile()
+        val capture = fakeOpusCapture(file, thresholdSamples = 1)
+        val session = VolcengineAucSession(client, endpoints, VolcAucMode.Standard, "app", "token", 0, 2)
+        session.attachCompressedAudio(capture)
+        val pcm = shortArrayOf(1, 2)
+        capture.append(pcm)
+        session.feed(pcm)
+
+        assertEquals("long", session.finish().text)
+        val requests = List(2) { server.takeRequest(2, TimeUnit.SECONDS)!! }
+        assertTrue(requests.first().body.readUtf8().contains("\"format\":\"ogg\""))
+        assertEquals(listOf("/submit", "/query"), requests.map { it.path })
+        assertFalse(file.exists())
+        file.parentFile?.deleteRecursively()
+        Unit
+    }
+
+    @Test fun `short AUC discards speculative OggOpus and uploads WAV`() = runBlocking {
+        server.enqueue(volcResponse("20000000", """{"result":{"text":"short"}}"""))
+        val endpoints = VolcAucEndpoints(
+            server.url("/submit").toString(), server.url("/query").toString(), server.url("/flash").toString(),
+        )
+        val file = Files.createTempDirectory("volc-wav").resolve("speech.ogg").toFile()
+        val capture = fakeOpusCapture(file, thresholdSamples = 2)
+        val session = VolcengineAucSession(client, endpoints, VolcAucMode.Turbo, "app", "token", 0, 1)
+        session.attachCompressedAudio(capture)
+        val pcm = shortArrayOf(1, 2)
+        capture.append(pcm)
+        session.feed(pcm)
+
+        assertEquals("short", session.finish().text)
+        val body = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+        assertTrue(body.contains("\"format\":\"wav\""))
+        assertFalse(file.exists())
+        file.parentFile?.deleteRecursively()
+        Unit
+    }
+
+    @Test fun `oversized AUC OggOpus falls back to WAV chunks`() = runBlocking {
+        server.enqueue(volcResponse("20000000", """{"result":{"text":"一"}}"""))
+        server.enqueue(volcResponse("20000000", """{"result":{"text":"二"}}"""))
+        val endpoints = VolcAucEndpoints(
+            server.url("/submit").toString(), server.url("/query").toString(), server.url("/flash").toString(),
+        )
+        val file = Files.createTempDirectory("volc-opus-limit").resolve("speech.ogg").toFile()
+        val capture = fakeOpusCapture(file, thresholdSamples = 1, finalSize = 15L * 1024 * 1024)
+        val session = VolcengineAucSession(
+            client, endpoints, VolcAucMode.Turbo, "app", "token", 0, 2,
+            maxChunkSamples = 1, maxConcurrentChunks = 1,
+        )
+        session.attachCompressedAudio(capture)
+        val pcm = shortArrayOf(1, 2)
+        capture.append(pcm)
+        session.feed(pcm)
+
+        assertEquals("一二", session.finish().text)
+        val bodies = List(2) { server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8() }
+        assertTrue(bodies.all { it.contains("\"format\":\"wav\"") })
+        assertFalse(file.exists())
+        file.parentFile?.deleteRecursively()
+        Unit
     }
 
     @Test fun `standard submit polls until complete with one request ID`() = runBlocking {

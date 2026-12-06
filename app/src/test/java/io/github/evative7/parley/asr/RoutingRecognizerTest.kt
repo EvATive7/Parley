@@ -2,6 +2,7 @@ package io.github.evative7.parley.asr
 
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.ServiceSettingsSource
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.network.ServiceException
 import io.github.evative7.parley.network.ServiceFailure
 import kotlinx.coroutines.CompletableDeferred
@@ -135,6 +136,33 @@ class RoutingRecognizerTest {
         val transcript = session.finish()
         assertEquals(1, transcript.alternatives.size)
         assertEquals("same", transcript.alternatives.single().text)
+    }
+
+    @Test fun `routing logs full final and late transcripts without credentials`() = runTest {
+        val entries = mutableListOf<String>()
+        AppLog.observeForTest { _, _, message, _ -> entries += message }
+        try {
+            current = current.copy(openAiKey = "never-log-routing-key")
+            select(AsrService.FunAsrRealtimeStream, AsrService.Gpt4oTranscribeNonStream)
+            val session = router.open(null)
+            val result = async { session.finish() }
+            runCurrent()
+            dash.session(AsrService.FunAsrRealtimeStream).result.complete(Transcript("primary transcript", null))
+            advanceTimeBy(GRACE_MS + 1)
+            runCurrent()
+            val transcript = result.await()
+            val late = async { transcript.late.toList() }
+            runCurrent()
+            openAi.session(AsrService.Gpt4oTranscribeNonStream).result.complete(Transcript("late transcript", null))
+            late.await()
+
+            val logged = entries.joinToString("\n")
+            assertTrue(logged.contains("\"primary transcript\""))
+            assertTrue(logged.contains("\"late transcript\""))
+            assertFalse(logged.contains("never-log-routing-key"))
+        } finally {
+            AppLog.observeForTest(null)
+        }
     }
 
     @Test fun `one failing service doesn't fail the press, all failing does`() = runTest {

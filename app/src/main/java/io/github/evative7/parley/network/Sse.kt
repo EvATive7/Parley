@@ -36,7 +36,11 @@ internal fun Call.sseEvents(tag: String = "SSE") = callbackFlow {
     AppLog.d(tag) { "request sent to ${call.request().url.host}" }
     call.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
-            AppLog.w(tag, e) { "request failed after ${elapsed()} ms" }
+            if (call.isCanceled()) {
+                AppLog.d(tag) { "request cancelled after ${elapsed()} ms" }
+            } else {
+                AppLog.w(tag, e) { "request failed after ${elapsed()} ms" }
+            }
             close(networkFailure(e))
         }
 

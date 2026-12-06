@@ -3,6 +3,7 @@ package io.github.evative7.parley.state
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.evative7.parley.asr.CompressedAudioSession
 import io.github.evative7.parley.asr.RecognitionSession
 import io.github.evative7.parley.asr.SharedAudioSession
 import io.github.evative7.parley.asr.SpeechRecognizer
@@ -11,6 +12,8 @@ import io.github.evative7.parley.asr.TranscriptDivergence
 import io.github.evative7.parley.asr.TranscriptSegment
 import io.github.evative7.parley.asr.appendSpeechPart
 import io.github.evative7.parley.audio.AudioSource
+import io.github.evative7.parley.audio.OggOpusCapture
+import io.github.evative7.parley.audio.OpusCaptureFactory
 import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.audio.VolumeMeter
 import io.github.evative7.parley.data.ServiceSettings
@@ -65,6 +68,7 @@ class TranslateViewModel @Inject constructor(
     private val speaker: TextToSpeaker,
     private val speechCache: SpeechCache,
     private val settings: ServiceSettingsSource,
+    private val opusCaptureFactory: OpusCaptureFactory,
 ) : ViewModel() {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -80,6 +84,7 @@ class TranslateViewModel @Inject constructor(
 
     private val meter = VolumeMeter()
     private var session: RecognitionSession? = null
+    private var activeOpusCapture: OggOpusCapture? = null
     private var recordJob: Job? = null
     private var pipelineJob: Job? = null
     private var hintJob: Job? = null
@@ -416,6 +421,24 @@ class TranslateViewModel @Inject constructor(
         val sharedAudio = (currentSession as? SharedAudioSession)
             ?.takeIf { it.needsSharedAudio }
             ?.let { consumer -> PcmBuffer().also(consumer::attach) }
+        val opusCapture = (currentSession as? CompressedAudioSession)
+            ?.takeIf { it.needsCompressedAudio }
+            ?.let { consumer ->
+                runCatching {
+                    opusCaptureFactory.create().let { capture ->
+                        try {
+                            consumer.attachCompressedAudio(capture)
+                            capture
+                        } catch (e: Throwable) {
+                            capture.discard()
+                            throw e
+                        }
+                    }
+                }
+                    .onFailure { AppLog.w(TAG, it) { "#$id OggOpus startup failed; WAV fallback" } }
+                    .getOrNull()
+            }
+        activeOpusCapture = opusCapture
         recordJob = viewModelScope.launch {
             launch {
                 var first = true
@@ -438,6 +461,7 @@ class TranslateViewModel @Inject constructor(
                     if (frameCount++ == 0) AppLog.d(TAG) { "#$id first mic frame +${sincePress()} ms" }
                     _volume.value = meter.process(pcm)
                     sharedAudio?.append(pcm)
+                    opusCapture?.append(pcm)
                     currentSession.feed(pcm)
                 }
                 // A microphone stream ending before release is also a recording failure.
@@ -462,6 +486,8 @@ class TranslateViewModel @Inject constructor(
         val currentSession = session ?: return
         val id = activeId
         val stopped = stopRecording()
+        val opusCapture = activeOpusCapture
+        activeOpusCapture = null
         releasedAt = clock.nowMs()
         AppLog.i(TAG) {
             "#$id release: recorded ${releasedAt - pressedAt} ms, $frameCount frames; waiting for final transcript"
@@ -508,7 +534,10 @@ class TranslateViewModel @Inject constructor(
                 return@launch
             } finally {
                 // A finished multi-session may still be hearing from slower services; collecting late ends it.
-                if (!finished) currentSession.cancel()
+                if (!finished) {
+                    currentSession.cancel()
+                    opusCapture?.discard()
+                }
                 if (session === currentSession) session = null
                 recognizer.prepare()
             }
@@ -525,7 +554,8 @@ class TranslateViewModel @Inject constructor(
             val primary = transcript.text.trim()
             val finishMs = clock.nowMs() - finishStart
             AppLog.i(TAG) {
-                "#$id final transcript +${sinceRelease()} ms after release (finish=$finishMs ms, ${primary.length} chars)"
+                "#$id final transcript +${sinceRelease()} ms after release " +
+                    "(finish=$finishMs ms, ${primary.length} chars): \"$primary\""
             }
             if (primary.isBlank()) {
                 fail(id, ErrorKind.NoSpeech)
@@ -570,6 +600,7 @@ class TranslateViewModel @Inject constructor(
 
     /** Translates one finalized provider chunk immediately, while later chunks are still being recognized. */
     private suspend fun consumeSegment(id: Long, segment: TranscriptSegment, knownLang: Lang?): Lang? {
+        AppLog.d(TAG) { "#$id segment#${segment.index} (${segment.text.length} chars): \"${segment.text}\"" }
         val card = _state.value.cards.firstOrNull { it.id == id } ?: return knownLang
         val sourceLang = knownLang ?: segment.lang ?: detect(segment.text)
         val first = card.translations.isEmpty()
@@ -617,16 +648,22 @@ class TranslateViewModel @Inject constructor(
         val references = card.alternatives.map { it.text }.filterNot { TranscriptDivergence.equivalent(it, source) }.distinct()
         if (references.isEmpty()) return
 
+        val referenceSummary = references.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
         val hasVisibleText = card.translations.any { it.text.isNotBlank() }
         if (!hasVisibleText && card.stage == CardStage.Translating && id == activeId) {
-            AppLog.i(TAG) { "#$id substantive ASR alternative before TTFT; restarting translation" }
+            AppLog.i(TAG) {
+                "#$id substantive ASR alternative before TTFT; restarting translation references=$referenceSummary"
+            }
             pipelineJob?.cancel()
             updateCard(id) { copy(translations = translations.map { it.copy(text = "", playback = null) }) }
             pipelineJob = viewModelScope.launch { translate(id, source, card.sourceLang, references) }
             return
         }
 
-        AppLog.i(TAG) { "#$id substantive late ASR alternative; translating correction in background" }
+        AppLog.i(TAG) {
+            "#$id substantive late ASR alternative; translating correction in background " +
+                "primary=\"$source\" references=$referenceSummary"
+        }
         val corrected = try {
             collectTranslations(card, source, references)
         } catch (e: CancellationException) {
@@ -636,6 +673,11 @@ class TranslateViewModel @Inject constructor(
             return
         }
         val current = _state.value.cards.firstOrNull { it.id == id && it.source == source } ?: return
+        corrected.forEach { (to, raw) ->
+            val text = raw.trim()
+            val changed = current.translations.firstOrNull { it.to == to }?.text?.trim() != text
+            AppLog.i(TAG) { "#$id correction [${to.tag}] (changed=$changed): \"$text\"" }
+        }
         if (current.translations.all { corrected[it.to]?.trim() == it.text.trim() }) return
 
         val replacesActiveStream = current.stage == CardStage.Translating && id == activeId
@@ -665,7 +707,9 @@ class TranslateViewModel @Inject constructor(
             .filterNot { TranscriptDivergence.equivalent(it, text) }.distinct()
         val start = clock.nowMs()
         AppLog.i(TAG) {
-            "#$id translate ${from?.tag ?: "auto"} (${text.length} chars, ${references.size} reference(s))"
+            val referenceSummary = references.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
+            "#$id translate ${from?.tag ?: "auto"} (${text.length} chars, " +
+                "${references.size} reference(s)): $referenceSummary"
         }
         val stats = try {
             streamTranslations(id, text, from, references, append = false)
@@ -697,6 +741,7 @@ class TranslateViewModel @Inject constructor(
                 val targetStart = clock.nowMs()
                 var targetChunks = 0
                 var targetChars = 0
+                val output = StringBuilder()
                 var first = true
                 translator.translate(text, from, to, references).collectWithStallWatchdog { fragment ->
                     if (targetChunks == 0) {
@@ -704,6 +749,7 @@ class TranslateViewModel @Inject constructor(
                     }
                     targetChunks++
                     targetChars += fragment.length
+                    output.append(fragment)
                     updateCard(id) {
                         copy(translations = translations.map { translation ->
                             if (translation.to != to) translation else {
@@ -717,7 +763,7 @@ class TranslateViewModel @Inject constructor(
                 }
                 AppLog.d(TAG) {
                     "#$id [${to.tag}] translated in ${clock.nowMs() - targetStart} ms " +
-                        "($targetChars chars, $targetChunks chunks)"
+                        "($targetChars chars, $targetChunks chunks): \"${output.toString().trim()}\""
                 }
                 TranslationStats(targetChars, targetChunks)
             } }.map { it.await() }.fold(TranslationStats()) { total, target -> total + target }
@@ -789,6 +835,8 @@ class TranslateViewModel @Inject constructor(
     private fun discard() {
         AppLog.i(TAG) { "#$activeId discarded after ${sincePress()} ms" }
         stopRecording()
+        activeOpusCapture?.discard()
+        activeOpusCapture = null
         session?.cancel()
         session = null
         recognizer.prepare()
@@ -799,6 +847,8 @@ class TranslateViewModel @Inject constructor(
         if (id != activeId) return
         AppLog.e(TAG, cause) { "#$id failed: $kind" }
         stopRecording()
+        activeOpusCapture?.discard()
+        activeOpusCapture = null
         session?.cancel()
         session = null
         updateCard(id) { copy(stage = CardStage.Error, error = kind) }
@@ -808,6 +858,8 @@ class TranslateViewModel @Inject constructor(
     override fun onCleared() {
         stopSpeech()
         stopRecording()
+        activeOpusCapture?.discard()
+        activeOpusCapture = null
         session?.cancel()
         session = null
         recognizer.release()

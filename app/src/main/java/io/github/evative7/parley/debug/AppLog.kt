@@ -72,6 +72,7 @@ object AppLog {
     @Volatile private var maxFileBytes: Long = DEFAULT_MAX_FILE_BYTES
     @Volatile private var maxFiles: Int = DEFAULT_MAX_FILES
     @Volatile private var writerStarted = false
+    @Volatile private var testObserver: ((Level, String, String, Throwable?) -> Unit)? = null
 
     fun init(context: Context) {
         initDir(File(context.filesDir, "logs"))
@@ -116,8 +117,13 @@ object AppLog {
         emit(level, tag, msg, null)
     }
 
+    internal fun observeForTest(observer: ((Level, String, String, Throwable?) -> Unit)?) {
+        testObserver = observer
+    }
+
     @PublishedApi
     internal fun emit(level: Level, tag: String, message: String, throwable: Throwable?) {
+        runCatching { testObserver?.invoke(level, tag, message, throwable) }
         val now = System.currentTimeMillis()
         if (androidLogAvailable) {
             val full = if (throwable == null) message else "$message\n${Log.getStackTraceString(throwable).trimEnd()}"

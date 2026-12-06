@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.mlkit.language.id)
+    implementation(libs.opus.encoder)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

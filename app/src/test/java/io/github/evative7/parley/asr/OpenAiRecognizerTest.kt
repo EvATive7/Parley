@@ -20,10 +20,12 @@ import okhttp3.mockwebserver.MockWebServer
 import okio.ByteString.Companion.decodeBase64
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -75,6 +77,97 @@ class OpenAiRecognizerTest {
         assertEquals("Hello world", session.finish().text)
         assertEquals(listOf("Hello", "world"), segments.await().map { it.text })
         assertEquals(2, server.requestCount)
+    }
+
+    @Test fun `long transcription uploads shared OggOpus and deletes it after response`() = runBlocking {
+        server.enqueue(MockResponse().setBody("{\"text\":\"Long speech\"}"))
+        val file = Files.createTempDirectory("openai-opus").resolve("speech.ogg").toFile()
+        val capture = fakeOpusCapture(file, thresholdSamples = 1)
+        val session = OpenAiTranscriptionSession(
+            client, server.url("/v1/audio/transcriptions").toString(),
+            "gpt-4o-transcribe", "openai-key", null,
+        )
+        session.attachCompressedAudio(capture)
+        val pcm = shortArrayOf(1, 2)
+        capture.append(pcm)
+        session.feed(pcm)
+
+        assertEquals("Long speech", session.finish().text)
+        val multipart = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+        assertTrue(multipart.contains("filename=\"speech.ogg\""))
+        assertTrue(multipart.contains("Content-Type: audio/ogg"))
+        assertTrue(multipart.contains("OggS"))
+        assertFalse(file.exists())
+        file.parentFile?.deleteRecursively()
+        Unit
+    }
+
+    @Test fun `short or failed speculative encoding falls back to WAV and cleans files`() = runBlocking {
+        repeat(2) { server.enqueue(MockResponse().setBody("{\"text\":\"Short speech\"}")) }
+        for (fail in listOf(false, true)) {
+            val file = Files.createTempDirectory("openai-wav-fallback").resolve("speech.ogg").toFile()
+            val capture = fakeOpusCapture(file, thresholdSamples = 2, fail = fail)
+            val session = OpenAiTranscriptionSession(
+                client, server.url("/v1/audio/transcriptions").toString(),
+                "gpt-4o-transcribe", "never-log-openai-key", null,
+            )
+            session.attachCompressedAudio(capture)
+            val pcm = shortArrayOf(1, 2)
+            capture.append(pcm)
+            session.feed(pcm)
+
+            assertEquals("Short speech", session.finish().text)
+            val multipart = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+            assertTrue(multipart.contains("filename=\"speech.wav\""))
+            assertTrue(multipart.contains("Content-Type: audio/wav"))
+            assertTrue(multipart.contains("WAVE"))
+            assertFalse(file.exists())
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test fun `encoder failure falls back to ordered WAV chunks`() = runBlocking {
+        server.enqueue(MockResponse().setBody("{\"text\":\"fallback\"}"))
+        server.enqueue(MockResponse().setBody("{\"text\":\"works\"}"))
+        val file = Files.createTempDirectory("openai-opus-error").resolve("speech.ogg").toFile()
+        val capture = fakeOpusCapture(file, thresholdSamples = 1, fail = true)
+        val session = OpenAiTranscriptionSession(
+            client, server.url("/v1/audio/transcriptions").toString(),
+            "gpt-4o-transcribe", "openai-key", null, maxChunkSamples = 1, maxConcurrentChunks = 1,
+        )
+        session.attachCompressedAudio(capture)
+        val pcm = shortArrayOf(1, 2)
+        capture.append(pcm)
+        session.feed(pcm)
+
+        assertEquals("fallback works", session.finish().text)
+        val requests = List(2) { server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8() }
+        assertTrue(requests.all { it.contains("filename=\"speech.wav\"") })
+        assertFalse(file.exists())
+        file.parentFile?.deleteRecursively()
+        Unit
+    }
+
+    @Test fun `oversized OggOpus falls back to ordered WAV chunks`() = runBlocking {
+        server.enqueue(MockResponse().setBody("{\"text\":\"one\"}"))
+        server.enqueue(MockResponse().setBody("{\"text\":\"two\"}"))
+        val file = Files.createTempDirectory("openai-opus-limit").resolve("speech.ogg").toFile()
+        val capture = fakeOpusCapture(file, thresholdSamples = 1, finalSize = 20L * 1024 * 1024)
+        val session = OpenAiTranscriptionSession(
+            client, server.url("/v1/audio/transcriptions").toString(),
+            "gpt-4o-transcribe", "openai-key", null, maxChunkSamples = 1, maxConcurrentChunks = 1,
+        )
+        session.attachCompressedAudio(capture)
+        val pcm = shortArrayOf(1, 2)
+        capture.append(pcm)
+        session.feed(pcm)
+
+        assertEquals("one two", session.finish().text)
+        val requests = List(2) { server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8() }
+        assertTrue(requests.all { it.contains("filename=\"speech.wav\"") && it.contains("WAVE") })
+        assertFalse(file.exists())
+        file.parentFile?.deleteRecursively()
+        Unit
     }
 
     @Test fun `file transcription maps authentication failure`() = runBlocking {

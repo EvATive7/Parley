@@ -3,12 +3,18 @@ package io.github.evative7.parley.state
 import androidx.lifecycle.ViewModelStore
 import io.github.evative7.parley.asr.AsrAlternative
 import io.github.evative7.parley.asr.AsrService
+import io.github.evative7.parley.asr.CompressedAudioSession
 import io.github.evative7.parley.asr.RecognitionSession
 import io.github.evative7.parley.asr.SpeechRecognizer
 import io.github.evative7.parley.asr.Transcript
 import io.github.evative7.parley.audio.AudioSource
+import io.github.evative7.parley.audio.OggOpusCapture
+import io.github.evative7.parley.audio.OpusCaptureFactory
+import io.github.evative7.parley.audio.OpusEncoderFactory
+import io.github.evative7.parley.audio.OpusFileEncoder
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.ServiceSettingsSource
+import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.model.Lang
 import io.github.evative7.parley.model.LanguageDetector
 import io.github.evative7.parley.network.ServiceException
@@ -33,6 +39,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -43,6 +50,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.nio.file.Files
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TranslateViewModelTest {
@@ -67,6 +75,8 @@ class TranslateViewModelTest {
     private var speechCalls = 0
     private val prepared = mutableListOf<SpeechKey>()
     private var speechSettings = ServiceSettings(ttsService = null)
+    private var compressionEnabled = false
+    private var captureFactory: OpusCaptureFactory = OpusCaptureFactory { error("No compressed provider in this test") }
 
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
@@ -78,7 +88,9 @@ class TranslateViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private inner class Session : RecognitionSession {
+    private inner class Session : RecognitionSession, CompressedAudioSession {
+        override val needsCompressedAudio get() = compressionEnabled
+        private var compressionLease: OggOpusCapture.Lease? = null
         override val partials = MutableStateFlow("")
         val segmentEvents = Channel<io.github.evative7.parley.asr.TranscriptSegment>(Channel.UNLIMITED)
         override val segments = segmentEvents.receiveAsFlow()
@@ -86,6 +98,9 @@ class TranslateViewModelTest {
         val transcript = nextTranscript
         var cancelled = false
         var finished = false
+        override fun attachCompressedAudio(capture: OggOpusCapture) {
+            compressionLease = capture.acquire()
+        }
         override fun feed(pcm: ShortArray) { feedError?.let { throw it } }
         override suspend fun finish(): Transcript {
             finished = true
@@ -98,6 +113,8 @@ class TranslateViewModelTest {
         }
         override fun cancel() {
             cancelled = true
+            compressionLease?.close()
+            compressionLease = null
             segmentEvents.close()
         }
     }
@@ -140,6 +157,7 @@ class TranslateViewModelTest {
             },
             SpeechCache(),
             object : ServiceSettingsSource { override val current get() = speechSettings },
+            captureFactory,
         )
             .also { store.put("vm", it) }
     }
@@ -245,6 +263,42 @@ class TranslateViewModelTest {
         assertTrue(vm.state.value.cards.isEmpty())
         assertTrue(sessions[1].cancelled)
         assertFalse(sessions[1].finished)
+    }
+
+    @Test fun `press starts shared Opus capture and discard cleans its temporary file`() = runTest {
+        compressionEnabled = true
+        val dir = Files.createTempDirectory("vm-opus").toFile()
+        val file = dir.resolve("speech.ogg")
+        val encoded = CompletableDeferred<Unit>()
+        val closed = CompletableDeferred<Unit>()
+        captureFactory = OpusCaptureFactory {
+            OggOpusCapture(file, OpusEncoderFactory { output ->
+                output.writeBytes("OggS".toByteArray())
+                object : OpusFileEncoder {
+                    override fun encode(pcm: ShortArray) {
+                        encoded.complete(Unit)
+                        output.appendBytes(byteArrayOf(1))
+                    }
+                    override fun close() {
+                        closed.complete(Unit)
+                    }
+                }
+            }, compressionThresholdSamples = 1)
+        }
+        val vm = vm()
+        vm.onPress()
+        runCurrent()
+        frames.send(ShortArray(320) { 1 })
+        runCurrent()
+        withTimeout(2_000) { encoded.await() }
+
+        now = 100
+        vm.onRelease()
+        runCurrent()
+        withTimeout(2_000) { closed.await() }
+        assertTrue(sessions.single().cancelled)
+        assertFalse(file.exists())
+        dir.deleteRecursively()
     }
 
     @Test fun `open failure is surfaced before microphone starts`() = runTest {
@@ -401,6 +455,56 @@ class TranslateViewModelTest {
         val corrected = vm.state.value.cards.single().translations.single()
         assertEquals("fixed", corrected.text)
         assertEquals(1, corrected.revision)
+    }
+
+    @Test fun `diagnostic log includes completed ASR segment and chunk translation`() = runTest {
+        val entries = mutableListOf<String>()
+        AppLog.observeForTest { _, _, message, _ -> entries += message }
+        try {
+            finishBlock = {
+                segmentEvents.send(io.github.evative7.parley.asr.TranscriptSegment(0, "segment source", Lang("en")))
+                Transcript("segment source", Lang("en"))
+            }
+            translation = { flowOf("segment translation") }
+            val vm = vm()
+            vm.onPress()
+            runCurrent()
+            release(vm)
+            runCurrent()
+
+            val logged = entries.joinToString("\n")
+            assertTrue(logged.contains("segment#0") && logged.contains("\"segment source\""))
+            assertTrue(logged.contains("translated in") && logged.contains("\"segment translation\""))
+        } finally {
+            AppLog.observeForTest(null)
+        }
+    }
+
+    @Test fun `diagnostic log includes final translation references and correction without keys`() = runTest {
+        val entries = mutableListOf<String>()
+        AppLog.observeForTest { _, _, message, _ -> entries += message }
+        try {
+            speechSettings = ServiceSettings(translationKey = "never-log-translation-key")
+            val late = MutableSharedFlow<AsrAlternative>()
+            nextTranscript = Transcript("原文内容", Lang("zh"), late = flow { emit(late.first()) })
+            translation = { if (references.lastOrNull().orEmpty().isEmpty()) flowOf("initial result") else flowOf("corrected result") }
+            val vm = vm()
+            vm.onPress()
+            runCurrent()
+            release(vm)
+            runCurrent()
+            late.emit(AsrAlternative(AsrService.MockNonStream, "修正原文"))
+            runCurrent()
+
+            val logged = entries.joinToString("\n")
+            assertTrue(logged.contains("final transcript") && logged.contains("\"原文内容\""))
+            assertTrue(logged.contains("translated in") && logged.contains("\"initial result\""))
+            assertTrue(logged.contains("references=[\"修正原文\"]"))
+            assertTrue(logged.contains("correction") && logged.contains("changed=true") && logged.contains("\"corrected result\""))
+            assertFalse(logged.contains("never-log-translation-key"))
+        } finally {
+            AppLog.observeForTest(null)
+        }
     }
 
     @Test fun `substantive late transcript before TTFT cancels and restarts once`() = runTest {

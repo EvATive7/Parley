@@ -1,5 +1,7 @@
 package io.github.evative7.parley.asr
 
+import io.github.evative7.parley.audio.OggOpusAudio
+import io.github.evative7.parley.audio.OggOpusCapture
 import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.audio.SampleRange
 import io.github.evative7.parley.audio.SilenceChunker
@@ -30,6 +32,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
@@ -82,10 +86,11 @@ internal class OpenAiTranscriptionSession(
     private val languageHint: String?,
     private val maxChunkSamples: Int = DEFAULT_MAX_CHUNK_SAMPLES,
     private val maxConcurrentChunks: Int = MAX_CONCURRENT_CHUNKS,
-) : RecognitionSession, SharedAudioSession {
+) : RecognitionSession, SharedAudioSession, CompressedAudioSession {
     private val lock = Any()
     private val localAudio = PcmBuffer()
     private var sharedAudio: PcmBuffer? = null
+    private var compressedAudio: OggOpusCapture.Lease? = null
     private val calls = mutableSetOf<Call>()
     private var closed = false
     private val segmentChannel = Channel<TranscriptSegment>(Channel.UNLIMITED)
@@ -99,20 +104,33 @@ internal class OpenAiTranscriptionSession(
         sharedAudio = audio
     }
 
+    override fun attachCompressedAudio(capture: OggOpusCapture) = synchronized(lock) {
+        check(!closed && compressedAudio == null)
+        compressedAudio = capture.acquire()
+    }
+
     override fun feed(pcm: ShortArray) = synchronized(lock) {
         check(!closed) { "Session is no longer recording" }
         if (sharedAudio == null) localAudio.append(pcm)
     }
 
     override suspend fun finish(): Transcript {
-        val audio = synchronized(lock) {
+        val compression = synchronized(lock) {
             check(!closed)
             closed = true
-            sharedAudio ?: localAudio
+            compressedAudio
         }
-        val ranges = SilenceChunker.split(audio, maxChunkSamples)
-        val chunked = ranges.size > 1
+        val audio = synchronized(lock) { sharedAudio ?: localAudio }
         return try {
+            val ogg = compression?.finish()
+            if (ogg != null && ogg.byteCount < MAX_UPLOAD_BYTES) {
+                return Transcript(recognizeOgg(ogg), null)
+            }
+            if (ogg != null) {
+                AppLog.w(TAG) { "format=ogg ${ogg.byteCount} B exceeds safe upload limit; falling back to WAV chunks" }
+            }
+            val ranges = SilenceChunker.split(audio, maxChunkSamples)
+            val chunked = ranges.size > 1
             val parts = coroutineScope {
                 val permits = Semaphore(maxConcurrentChunks)
                 val pending = ranges.map { range ->
@@ -129,21 +147,50 @@ internal class OpenAiTranscriptionSession(
             }
             Transcript(joinSpeechParts(parts), null)
         } finally {
+            compression?.close()
+            synchronized(lock) { compressedAudio = null }
             segmentChannel.close()
         }
     }
+
+    private suspend fun recognizeOgg(audio: OggOpusAudio): String = recognizeFile(
+        content = audio.file.asRequestBody("audio/ogg".toMediaType()),
+        fileName = "speech.ogg",
+        format = "ogg",
+        audioBytes = audio.byteCount,
+        durationMs = audio.sampleCount / 16,
+        encodeMs = 0,
+    )
 
     private suspend fun recognize(audio: PcmBuffer, range: SampleRange): String {
         val samples = audio.copyOfRange(range.start, range.end)
         val encodeStart = System.nanoTime()
         val wav = pcm16Wav(samples)
+        return recognizeFile(
+            content = wav.toRequestBody("audio/wav".toMediaType()),
+            fileName = "speech.wav",
+            format = "wav",
+            audioBytes = wav.size.toLong(),
+            durationMs = samples.size / 16,
+            encodeMs = (System.nanoTime() - encodeStart) / 1_000_000,
+        )
+    }
+
+    private suspend fun recognizeFile(
+        content: RequestBody,
+        fileName: String,
+        format: String,
+        audioBytes: Long,
+        durationMs: Int,
+        encodeMs: Long,
+    ): String {
         val uploadStart = System.nanoTime()
         AppLog.d(TAG) {
-            "upload ${wav.size} B (${samples.size / 16} ms audio, wav=${(uploadStart - encodeStart) / 1_000_000} ms) model=$model"
+            "upload format=$format $audioBytes B ($durationMs ms audio, encode=$encodeMs ms) model=$model"
         }
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("model", model)
-            .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType()))
+            .addFormDataPart("file", fileName, content)
             .apply {
                 languageHint?.takeIf { it.isNotBlank() }?.let { addFormDataPart("language", Lang(it).base) }
             }
@@ -176,6 +223,8 @@ internal class OpenAiTranscriptionSession(
         next.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 synchronized(lock) { calls -= call }
+                if (call.isCanceled()) AppLog.d(TAG) { "request cancelled" }
+                else AppLog.w(TAG, e) { "request failed" }
                 if (continuation.isActive) continuation.resumeWithException(networkFailure(e))
             }
 
@@ -190,6 +239,8 @@ internal class OpenAiTranscriptionSession(
         synchronized(lock) {
             closed = true
             localAudio.clear()
+            compressedAudio?.close()
+            compressedAudio = null
             calls.forEach(Call::cancel)
             calls.clear()
             segmentChannel.close()
@@ -199,6 +250,7 @@ internal class OpenAiTranscriptionSession(
     private companion object {
         const val TAG = "OpenAI-ASR"
         const val MAX_CONCURRENT_CHUNKS = 3
-        const val DEFAULT_MAX_CHUNK_SAMPLES = (20 * 1024 * 1024 - 44) / 2
+        const val MAX_UPLOAD_BYTES = 20L * 1024 * 1024
+        const val DEFAULT_MAX_CHUNK_SAMPLES = ((MAX_UPLOAD_BYTES - 44) / 2).toInt()
     }
 }

@@ -2,6 +2,7 @@ package io.github.evative7.parley.asr
 
 import io.github.evative7.parley.data.ServiceSettings
 import io.github.evative7.parley.data.ServiceSettingsSource
+import io.github.evative7.parley.audio.OggOpusCapture
 import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.debug.AppLog
 import io.github.evative7.parley.mock.MockRecognizer
@@ -128,7 +129,7 @@ internal class MultiSession(
     private val graceMs: Long,
     private val lateMs: Long,
     context: CoroutineContext,
-) : RecognitionSession, SharedAudioSession {
+) : RecognitionSession, SharedAudioSession, CompressedAudioSession {
     // Guarded by `this`. The first provider to finalize a chunk owns the incremental stream.
     private var segmentService: AsrService? = null
     private val completedSegmentServices = mutableSetOf<AsrService>()
@@ -166,6 +167,16 @@ internal class MultiSession(
 
     override fun attach(audio: PcmBuffer) {
         sessions.forEach { (_, session) -> (session as? SharedAudioSession)?.attach(audio) }
+    }
+
+    override val needsCompressedAudio: Boolean = sessions.any { (_, session) ->
+        (session as? CompressedAudioSession)?.needsCompressedAudio == true
+    }
+
+    override fun attachCompressedAudio(capture: OggOpusCapture) {
+        sessions.forEach { (_, session) ->
+            (session as? CompressedAudioSession)?.takeIf { it.needsCompressedAudio }?.attachCompressedAudio(capture)
+        }
     }
 
     override fun feed(pcm: ShortArray) {
@@ -210,7 +221,7 @@ internal class MultiSession(
             remaining--
             result.onSuccess {
                 answered = true
-                AppLog.d(TAG) { "${service.id} final: ${it.text.length} chars in $ms ms" }
+                AppLog.d(TAG) { "${service.id} final: ${it.text.length} chars in $ms ms | \"${it.text}\"" }
                 if (it.text.isNotBlank()) {
                     heard[service] = it
                     val selected = selectPrimary(service)
@@ -255,7 +266,10 @@ internal class MultiSession(
                         val (service, result, ms) = results.receive()
                         remaining--
                         val text = result.getOrNull()?.text?.trim()
-                        AppLog.d(TAG) { "${service.id} late in $ms ms: ${text?.let { "${it.length} chars" } ?: "failed"}" }
+                        AppLog.d(TAG) {
+                            "${service.id} late in $ms ms: " +
+                                (text?.let { "${it.length} chars | \"$it\"" } ?: "failed")
+                        }
                         if (!text.isNullOrEmpty()) emit(AsrAlternative(service, text))
                     }
                 }

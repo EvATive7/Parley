@@ -1,5 +1,7 @@
 package io.github.evative7.parley.asr
 
+import io.github.evative7.parley.audio.OggOpusAudio
+import io.github.evative7.parley.audio.OggOpusCapture
 import io.github.evative7.parley.audio.PcmBuffer
 import io.github.evative7.parley.audio.SampleRange
 import io.github.evative7.parley.audio.SilenceChunker
@@ -106,10 +108,11 @@ internal class VolcengineAucSession(
     private val maxPolls: Int? = null,
     private val maxChunkSamples: Int = DEFAULT_MAX_CHUNK_SAMPLES,
     private val maxConcurrentChunks: Int = MAX_CONCURRENT_CHUNKS,
-) : RecognitionSession, SharedAudioSession {
+) : RecognitionSession, SharedAudioSession, CompressedAudioSession {
     private val lock = Any()
     private val localAudio = PcmBuffer()
     private var sharedAudio: PcmBuffer? = null
+    private var compressedAudio: OggOpusCapture.Lease? = null
     private val calls = mutableSetOf<Call>()
     private var closed = false
     private val segmentChannel = Channel<TranscriptSegment>(Channel.UNLIMITED)
@@ -123,20 +126,33 @@ internal class VolcengineAucSession(
         sharedAudio = audio
     }
 
+    override fun attachCompressedAudio(capture: OggOpusCapture) = synchronized(lock) {
+        check(!closed && compressedAudio == null)
+        compressedAudio = capture.acquire()
+    }
+
     override fun feed(pcm: ShortArray) = synchronized(lock) {
         check(!closed) { "Session is no longer recording" }
         if (sharedAudio == null) localAudio.append(pcm)
     }
 
     override suspend fun finish(): Transcript {
-        val audio = synchronized(lock) {
+        val compression = synchronized(lock) {
             check(!closed)
             closed = true
-            sharedAudio ?: localAudio
+            compressedAudio
         }
-        val ranges = SilenceChunker.split(audio, maxChunkSamples)
-        val chunked = ranges.size > 1
+        val audio = synchronized(lock) { sharedAudio ?: localAudio }
         return try {
+            val ogg = compression?.finish()
+            if (ogg != null && ogg.byteCount < MAX_UPLOAD_BYTES) {
+                return Transcript(recognizeOgg(ogg), null)
+            }
+            if (ogg != null) {
+                AppLog.w(TAG) { "format=ogg ${ogg.byteCount} B exceeds safe upload limit; falling back to WAV chunks" }
+            }
+            val ranges = SilenceChunker.split(audio, maxChunkSamples)
+            val chunked = ranges.size > 1
             val parts = coroutineScope {
                 val permits = Semaphore(maxConcurrentChunks)
                 val pending = ranges.map { range -> async { permits.withPermit { recognize(audio, range) } } }
@@ -151,19 +167,30 @@ internal class VolcengineAucSession(
             }
             Transcript(joinSpeechParts(parts), null)
         } finally {
+            compression?.close()
+            synchronized(lock) { compressedAudio = null }
             segmentChannel.close()
         }
     }
 
+    private suspend fun recognizeOgg(audio: OggOpusAudio): String = recognizePayload(
+        bytes = audio.file.readBytes(),
+        format = "ogg",
+        durationMs = audio.sampleCount / 16,
+    )
+
     private suspend fun recognize(audio: PcmBuffer, range: SampleRange): String {
         val samples = audio.copyOfRange(range.start, range.end)
+        return recognizePayload(pcm16Wav(samples), "wav", samples.size / 16)
+    }
+
+    private suspend fun recognizePayload(bytes: ByteArray, format: String, durationMs: Int): String {
         val startNs = System.nanoTime()
-        val wav = pcm16Wav(samples)
         val body = buildJsonObject {
             put("user", buildJsonObject { put("uid", UUID.randomUUID().toString()) })
             put("audio", buildJsonObject {
-                put("data", wav.toByteString().base64())
-                put("format", "wav")
+                put("data", bytes.toByteString().base64())
+                put("format", format)
             })
             put("request", buildJsonObject {
                 put("model_name", "bigmodel")
@@ -178,7 +205,8 @@ internal class VolcengineAucSession(
             VolcAucMode.Standard -> recognizeStandard(body)
         }
         AppLog.d(TAG) {
-            "${mode.name.lowercase()} audio=${wav.size} B (${samples.size / 16} ms) total=${(System.nanoTime() - startNs) / 1_000_000} ms"
+            "${mode.name.lowercase()} format=$format audio=${bytes.size} B ($durationMs ms) " +
+                "total=${(System.nanoTime() - startNs) / 1_000_000} ms"
         }
         val text = extractText(response.body).trim()
         if (text.isBlank()) throw ServiceException(ServiceFailure.Response)
@@ -249,6 +277,8 @@ internal class VolcengineAucSession(
         next.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 synchronized(lock) { calls -= call }
+                if (call.isCanceled()) AppLog.d(TAG) { "request cancelled" }
+                else AppLog.w(TAG, e) { "request failed" }
                 if (continuation.isActive) continuation.resumeWithException(networkFailure(e))
             }
             override fun onResponse(call: Call, response: Response) {
@@ -262,6 +292,8 @@ internal class VolcengineAucSession(
         synchronized(lock) {
             closed = true
             localAudio.clear()
+            compressedAudio?.close()
+            compressedAudio = null
             calls.forEach(Call::cancel)
             calls.clear()
             segmentChannel.close()
@@ -273,6 +305,7 @@ internal class VolcengineAucSession(
     private companion object {
         const val TAG = "Volc-AUC"
         const val MAX_CONCURRENT_CHUNKS = 3
-        const val DEFAULT_MAX_CHUNK_SAMPLES = (15 * 1024 * 1024 - 44) / 2
+        const val MAX_UPLOAD_BYTES = 15L * 1024 * 1024
+        const val DEFAULT_MAX_CHUNK_SAMPLES = ((MAX_UPLOAD_BYTES - 44) / 2).toInt()
     }
 }
