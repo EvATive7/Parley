@@ -101,6 +101,7 @@ fun ResultCard(
     turn: Turn = Turn.None,
     // Face to face, a side shows only the translation into its own language.
     translations: List<CardTranslation> = card.translations,
+    errorLangs: List<Lang> = errorLangs(card, null),
 ) {
     val motion = MaterialTheme.motionScheme
     TappableCard(
@@ -130,7 +131,7 @@ fun ResultCard(
                 onSpeak = onSpeak,
             )
 
-            ErrorRow(card, onRetry, retryEnabled, belowText = card.source.isNotEmpty() || waitingForSource)
+            ErrorRow(card, errorLangs, onRetry, retryEnabled, belowText = card.source.isNotEmpty() || waitingForSource)
         }
     }
 }
@@ -170,6 +171,7 @@ fun ResultCell(
                 onSpeak = onSpeak, modifier = modifier,
                 retryEnabled = retryEnabled, onEdit = onEdit, shape = shape, turn = turn,
                 translations = listOf(cell.translation),
+                errorLangs = errorLangs(card, readerLang),
             )
             return
         }
@@ -230,7 +232,7 @@ fun ResultCell(
                     )
                 }
             }
-            if (showError) ErrorRow(card, onRetry, retryEnabled, belowText = text.isNotEmpty() || waiting)
+            if (showError) ErrorRow(card, errorLangs(card, readerLang), onRetry, retryEnabled, belowText = text.isNotEmpty() || waiting)
         }
     }
 }
@@ -375,11 +377,15 @@ private fun CardDialog(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(painterResource(R.drawable.ic_error), null, Modifier.size(20.dp), tint = colors.error)
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        stringResource(card.error.message()),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.error,
-                                    )
+                                    Column {
+                                        bilingual { it.getString(card.error.message()) }.forEach { message ->
+                                            Text(
+                                                message,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.error,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -962,7 +968,13 @@ private fun CardState.direction(): String {
 
 /** What went wrong, with a retry when there is recognized text to resend. */
 @Composable
-private fun ErrorRow(card: CardState, onRetry: () -> Unit, retryEnabled: Boolean, belowText: Boolean) {
+private fun ErrorRow(
+    card: CardState,
+    langs: List<Lang>,
+    onRetry: () -> Unit,
+    retryEnabled: Boolean,
+    belowText: Boolean,
+) {
     if (card.stage != CardStage.Error) return
     // Alone in the card, it takes the card's own padding.
     if (belowText) Spacer(Modifier.size(6.dp))
@@ -972,18 +984,25 @@ private fun ErrorRow(card: CardState, onRetry: () -> Unit, retryEnabled: Boolean
             Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error,
         )
         Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(card.error.message()),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            langs.map { rememberLangResources(it).getString(card.error.message()) }.distinct().forEach { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
         // Without recognized text there is nothing to resend.
         if (card.canRetry) {
-            TextButton(onClick = onRetry, enabled = retryEnabled) { Text(stringResource(R.string.action_retry)) }
+            val retryLabels = langs.map { rememberLangResources(it).getString(R.string.action_retry) }.distinct()
+            TextButton(onClick = onRetry, enabled = retryEnabled) { Text(retryLabels.joinToString(" / ")) }
         }
     }
 }
+
+internal fun errorLangs(card: CardState, readerLang: Lang?): List<Lang> =
+    readerLang?.let(::listOf) ?: listOf(card.langs.first, card.langs.second).distinct()
 
 private fun ErrorKind?.message(): Int = when (this) {
     ErrorKind.Microphone -> R.string.error_mic
